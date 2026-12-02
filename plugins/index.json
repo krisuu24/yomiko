@@ -1,0 +1,12 @@
+[
+  {
+    "id": "mangadex",
+    "name": "MangaDex",
+    "lang": "en",
+    "version": "1",
+    "type": "manga",
+    "url": "mangadex.js",
+    "iconUrl": "https://mangadex.org/favicon.ico",
+    "site": "https://mangadex.org"
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "name": "Yomiko",
+  "identifier": "com.example.yomiko.source",
+  "apps": [
+    {
+      "name": "Yomiko",
+      "bundleIdentifier": "com.example.yomiko",
+      "developerName": "TWOJ_NICK",
+      "subtitle": "Manga & novel reader",
+      "version": "1.0.0",
+      "versionDate": "2026-12-02",
+      "versionDescription": "First build",
+      "downloadURL": "https://github.com/USER/REPO/releases/download/latest/Yomiko.ipa",
+      "localizedDescription": "Manga and novel reader with installable JS sources and repositories.",
+      "iconURL": "https://raw.githubusercontent.com/USER/REPO/main/icon.png",
+      "tintColor": "3366FF",
+      "size": 5000000
+    }
+  ],
+  "news": []
+}
