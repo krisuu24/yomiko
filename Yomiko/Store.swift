@@ -7,13 +7,25 @@ final class Store: ObservableObject {
     @Published var installed: [InstalledSource] = [] { didSet { Self.save(installed, "installed.json") } }
     @Published var library: [LibraryItem] = [] { didSet { Self.save(library, "library.json") } }
     @Published var message: String?
+    @Published var suwayomi: SuwayomiConfig? = nil {
+        didSet {
+            if let c = suwayomi, let d = try? JSONEncoder().encode(c) {
+                UserDefaults.standard.set(d, forKey: "suwayomi")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "suwayomi")
+            }
+        }
+    }
 
-    private var engines: [String: JSEngine] = [:]
+    private var engines: [String: SourceEngine] = [:]
 
     init() {
         repos = Self.load("repos.json") ?? []
         installed = Self.load("installed.json") ?? []
         library = Self.load("library.json") ?? []
+        if let d = UserDefaults.standard.data(forKey: "suwayomi") {
+            suwayomi = try? JSONDecoder().decode(SuwayomiConfig.self, from: d)
+        }
     }
 
     // MARK: persistence
@@ -87,8 +99,15 @@ final class Store: ObservableObject {
         return Self.sourcesDir.appendingPathComponent(safe + ".js")
     }
 
-    func engine(for id: String) throws -> JSEngine {
+    func engine(for id: String) throws -> SourceEngine {
         if let e = engines[id] { return e }
+        if id.hasPrefix("suwayomi:") {
+            guard let cfg = suwayomi else { throw AppError("Suwayomi server is not configured.") }
+            let e = SuwayomiEngine(config: cfg, password: Keychain.get("suwayomi") ?? "",
+                                   sourceId: String(id.dropFirst("suwayomi:".count)))
+            engines[id] = e
+            return e
+        }
         let code = try String(contentsOf: fileURL(id), encoding: .utf8)
         let e = JSEngine(code: code)
         engines[id] = e
@@ -97,6 +116,45 @@ final class Store: ObservableObject {
 
     func headers(for id: String) -> [String: String] {
         (try? engine(for: id))?.headers ?? [:]
+    }
+
+    // MARK: Suwayomi
+    func connectSuwayomi(url: String, user: String, password: String) async throws {
+        var u = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        while u.hasSuffix("/") { u.removeLast() }
+        guard let parsed = URL(string: u), ["http", "https"].contains(parsed.scheme ?? ""), parsed.host != nil else {
+            throw AppError("Enter the server address, e.g. http://192.168.1.10:4567")
+        }
+        let cfg = SuwayomiConfig(url: u, username: user)
+        let eng = SuwayomiEngine(config: cfg, password: password, sourceId: "")
+        let list = try await eng.sources()
+        Keychain.set(password, for: "suwayomi")
+        engines = engines.filter { !$0.key.hasPrefix("suwayomi:") }
+        suwayomi = cfg
+        applySuwayomiSources(list, engine: eng)
+    }
+
+    func refreshSuwayomi() async throws {
+        guard let cfg = suwayomi else { return }
+        let eng = SuwayomiEngine(config: cfg, password: Keychain.get("suwayomi") ?? "", sourceId: "")
+        applySuwayomiSources(try await eng.sources(), engine: eng)
+    }
+
+    func disconnectSuwayomi() {
+        suwayomi = nil
+        Keychain.delete("suwayomi")
+        installed.removeAll { $0.id.hasPrefix("suwayomi:") }
+        engines = engines.filter { !$0.key.hasPrefix("suwayomi:") }
+    }
+
+    private func applySuwayomiSources(_ list: [SMSource], engine eng: SuwayomiEngine) {
+        let items = list.compactMap { s -> InstalledSource? in
+            guard let id = s.id.value else { return nil }
+            return InstalledSource(id: "suwayomi:" + id, name: s.displayName ?? s.name, lang: s.lang,
+                                   version: "server", type: .manga, iconUrl: eng.absolute(s.iconUrl), site: nil)
+        }
+        installed.removeAll { $0.id.hasPrefix("suwayomi:") }
+        installed.append(contentsOf: items)
     }
 
     // MARK: library

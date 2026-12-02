@@ -70,7 +70,7 @@ struct BrowseView: View {
                             ForEach(items) { s in
                                 NavigationLink(destination: SourceBrowseView(source: s)) {
                                     HStack {
-                                        RemoteImage(url: s.iconUrl, mode: .fit)
+                                        RemoteImage(url: s.iconUrl, headers: store.headers(for: s.id), mode: .fit)
                                             .frame(width: 32, height: 32).cornerRadius(6)
                                         VStack(alignment: .leading) {
                                             Text(s.name)

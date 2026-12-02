@@ -13,10 +13,25 @@ struct ExtensionsView: View {
     @State var showAdd = false
     @State var newURL = ""
     @State var busy: Set<String> = []
+    @State var showSuwayomi = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section("Suwayomi server (Mihon extensions)") {
+                    if let s = store.suwayomi {
+                        Text(s.url).font(.footnote).foregroundColor(.secondary)
+                        Button("Refresh sources") {
+                            Task {
+                                do { try await store.refreshSuwayomi(); store.message = "Sources refreshed." }
+                                catch { store.message = error.localizedDescription }
+                            }
+                        }
+                        Button("Disconnect", role: .destructive) { store.disconnectSuwayomi() }
+                    } else {
+                        Button("Connect to Suwayomi server") { showSuwayomi = true }
+                    }
+                }
                 Section("Repositories") {
                     ForEach(store.repos) { r in
                         VStack(alignment: .leading) {
@@ -35,6 +50,9 @@ struct ExtensionsView: View {
                 }
             }
             .navigationTitle("Extensions")
+            .sheet(isPresented: $showSuwayomi) {
+                SuwayomiConnectView().environmentObject(store)
+            }
             .refreshable { await refresh() }
             .task { await refresh() }
             .onChange(of: store.repos) { _ in Task { await refresh() } }
@@ -74,6 +92,7 @@ struct ExtensionsView: View {
     }
 
     func refresh() async {
+        if store.suwayomi != nil { try? await store.refreshSuwayomi() }
         var out: [AvailableGroup] = []
         for r in store.repos {
             do {
@@ -97,5 +116,57 @@ struct ExtensionsView: View {
         defer { busy.remove(s.id) }
         do { try await store.install(s, indexURL: r.url) }
         catch { store.message = "Install failed: \(error.localizedDescription)" }
+    }
+}
+
+struct SuwayomiConnectView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) var dismiss
+    @State var url = "http://"
+    @State var user = ""
+    @State var pass = ""
+    @State var busy = false
+    @State var err: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Server URL", text: $url)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Username (optional)", text: $user)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Password", text: $pass)
+                } footer: {
+                    Text("Address of your Suwayomi-Server, e.g. http://192.168.1.10:4567 or https://example.com/suwayomi. Leave username and password empty if the server has no authentication. Only basic auth is supported.")
+                }
+                if let err = err { Text(err).foregroundColor(.red).font(.footnote) }
+                Button {
+                    Task { await connect() }
+                } label: {
+                    if busy { ProgressView() } else { Text("Connect") }
+                }
+                .disabled(busy || url.count < 8)
+            }
+            .navigationTitle("Suwayomi server")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+    }
+
+    func connect() async {
+        busy = true
+        err = nil
+        defer { busy = false }
+        do {
+            try await store.connectSuwayomi(url: url, user: user, password: pass)
+            dismiss()
+        } catch {
+            err = error.localizedDescription
+        }
     }
 }

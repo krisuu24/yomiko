@@ -1,31 +1,40 @@
 import SwiftUI
 import UIKit
 
+enum ImgCache {
+    static let cache = NSCache<NSString, UIImage>()
+}
+
+func fetchUIImage(_ s: String, headers: [String: String]) async -> UIImage? {
+    if let c = ImgCache.cache.object(forKey: s as NSString) { return c }
+    guard let url = URL(string: s) else { return nil }
+    do {
+        let data: Data
+        if url.isFileURL {
+            data = try Data(contentsOf: url)
+        } else {
+            var req = URLRequest(url: url)
+            req.setValue(defaultUserAgent, forHTTPHeaderField: "User-Agent")
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            let (d, _) = try await URLSession.shared.data(for: req)
+            data = d
+        }
+        guard let img = UIImage(data: data) else { return nil }
+        ImgCache.cache.setObject(img, forKey: s as NSString)
+        return img
+    } catch {
+        return nil
+    }
+}
+
 @MainActor
 final class ImageLoader: ObservableObject {
     @Published var image: UIImage?
-    static let cache = NSCache<NSString, UIImage>()
 
     func load(_ s: String, headers: [String: String]) async {
-        if let c = Self.cache.object(forKey: s as NSString) { image = c; return }
+        if let c = ImgCache.cache.object(forKey: s as NSString) { image = c; return }
         image = nil
-        guard let url = URL(string: s) else { return }
-        do {
-            let data: Data
-            if url.isFileURL {
-                data = try Data(contentsOf: url)
-            } else {
-                var req = URLRequest(url: url)
-                req.setValue(defaultUserAgent, forHTTPHeaderField: "User-Agent")
-                for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-                let (d, _) = try await URLSession.shared.data(for: req)
-                data = d
-            }
-            if let img = UIImage(data: data) {
-                Self.cache.setObject(img, forKey: s as NSString)
-                image = img
-            }
-        } catch {}
+        image = await fetchUIImage(s, headers: headers)
     }
 }
 

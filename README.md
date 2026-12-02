@@ -93,3 +93,25 @@ Pamiętaj: odpowiadasz sam za to, z jakich stron i w jakim zakresie korzystasz (
 ## Struktura projektu
 `project.yml` (XcodeGen → generuje `.xcodeproj` w CI), `Yomiko/` (SwiftUI), `plugins/` (przykładowe repo), `.github/workflows/build.yml` (budowanie IPA).
 Zależność: SwiftSoup (parsowanie HTML dla `selectAll`). Minimalny iOS: 16.
+
+## 5. Tłumaczenie w aplikacji
+W czytniku: menu `…` → **Translate chapter** (wybór języka docelowego w tym samym menu; domyślnie polski).
+- **Nowele:** tłumaczone są akapity, można przełączać oryginał/tłumaczenie.
+- **Manga:** Vision (OCR) rozpoznaje tekst na stronach, linie są łączone w „dymki”, a tłumaczenie jest nakładane na białe pola. Jakość zależy od OCR (pionowy japoński tekst i kroje ręczne bywają rozpoznawane słabo).
+- Silnik: Apple Translation (na urządzeniu, darmowy, bez klucza API). **Wymaga iOS 18+**; przy pierwszym użyciu system może poprosić o pobranie pakietu językowego. Na starszym iOS opcja jest nieaktywna.
+
+## 6. Rozszerzenia Mihon przez Suwayomi-Server
+Yomiko może używać serwera **Suwayomi** (uruchamia rozszerzenia Mihon, np. Keiyoushi) jako źródła mangi.
+1. Na serwerze Suwayomi dodaj repozytorium rozszerzeń (ustawienia rozszerzeń w WebUI; nazwa opcji zależy od wersji) i zainstaluj rozszerzenia. Adres repo wpisujesz **w Suwayomi, nie w Yomiko**. Jeśli Twoja wersja Suwayomi nie przyjmie `index.pb`, użyj `index.min.json` z tego samego repo.
+2. W Yomiko: **Extensions → Suwayomi server → Connect**, wpisz adres serwera (np. `http://192.168.1.10:4567`), opcjonalnie login i hasło (tylko basic auth; hasło trafia do Keychain).
+3. Zainstalowane na serwerze źródła pojawią się w zakładce **Browse**. Biblioteka, pobieranie, czytnik i tłumacz działają jak dla zwykłych źródeł. Po instalacji nowych rozszerzeń na serwerze: **Refresh sources** albo pociągnij listę w dół w Extensions.
+4. Telefon musi mieć dostęp do serwera (ta sama sieć albo VPN, np. Tailscale). Przy pierwszym połączeniu z siecią lokalną iOS zapyta o zgodę.
+
+Test serwera z komputera (wstaw swój adres; przy logowaniu dodaj `-u login:hasło`):
+```bash
+curl -s http://SERWER:4567/api/graphql -H 'Content-Type: application/json' \
+  -d '{"query":"{ sources { nodes { id displayName lang } } }"}'
+curl -s http://SERWER:4567/api/graphql -H 'Content-Type: application/json' \
+  -d '{"query":"mutation { fetchSourceManga(input:{source:\"ID_ZRODLA\", type:POPULAR, page:1}) { hasNextPage mangas { id title } } }"}'
+```
+Obsługiwane tylko: brak logowania i basic auth. Tryby `ui_login`/`simple_login` wymagałyby osobnego logowania (do dopisania).
