@@ -305,7 +305,7 @@ struct ReaderView: View {
                 }
                 paragraphs = htmlToParagraphs(html ?? "")
             }
-            store.update(entry.id) { $0.read.insert(chapter.url) }
+            store.setRead(entry.id, urls: [chapter.url], read: true)
         } catch {
             self.error = error.localizedDescription
         }

@@ -41,7 +41,7 @@ final class JSEngine {
     private(set) var filterDefs: [FilterDef] = []
 
     // uchwyty do elementów DOM (SwiftSoup) używane przez shim cheerio
-    private var nodes: [Int: Element] = [:]
+    private var nodes: [Int: Node] = [:]
     private var nodeIds: [ObjectIdentifier: Int] = [:]
     private var nextNode = 0
 
@@ -120,8 +120,7 @@ final class JSEngine {
                         return
                     }
                     let d = data ?? Data()
-                    let text = String(data: d, encoding: .utf8) ?? String(decoding: d, as: UTF8.self)
-                    self.resolveFetch(id, true, text)
+                    self.resolveFetch(id, true, JSEngine.decodeBody(d, resp))
                 }
             }.resume()
         }
@@ -137,8 +136,10 @@ final class JSEngine {
             var req = URLRequest(url: url)
             req.timeoutInterval = 30
             req.setValue(defaultUserAgent, forHTTPHeaderField: "User-Agent")
+            var wantsBinary = false
             if let d = optsJSON.data(using: .utf8),
                let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                wantsBinary = (o["binary"] as? Bool) ?? false
                 if let m = o["method"] as? String { req.httpMethod = m }
                 if let h = o["headers"] as? [String: Any] {
                     for (k, v) in h { req.setValue("\(v)", forHTTPHeaderField: k) }
@@ -152,10 +153,11 @@ final class JSEngine {
                     var hdrs: [String: String] = [:]
                     for (k, v) in http?.allHeaderFields ?? [:] { hdrs["\(k)".lowercased()] = "\(v)" }
                     let d = data ?? Data()
-                    let body = String(data: d, encoding: .utf8) ?? String(decoding: d, as: UTF8.self)
-                    let out: [String: Any] = ["status": http?.statusCode ?? 0,
+                    var out: [String: Any] = ["status": http?.statusCode ?? 0,
                                               "url": resp?.url?.absoluteString ?? urlStr,
-                                              "headers": hdrs, "body": body]
+                                              "headers": hdrs,
+                                              "body": wantsBinary ? "" : JSEngine.decodeBody(d, resp)]
+                    if wantsBinary { out["bodyB64"] = d.base64EncodedString() }
                     let js = (try? JSONSerialization.data(withJSONObject: out)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
                     self.resolveFetch(id, true, js)
                 }
@@ -236,13 +238,26 @@ final class JSEngine {
         }
     }
 
+    /// UTF-8, a potem kodowanie z nagłówka Content-Type (np. GBK, Shift_JIS), na końcu Latin-1.
+    static func decodeBody(_ d: Data, _ resp: URLResponse?) -> String {
+        if let s = String(data: d, encoding: .utf8) { return s }
+        if let name = resp?.textEncodingName {
+            let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+            if cf != kCFStringEncodingInvalidId {
+                let enc = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+                if let s = String(data: d, encoding: enc) { return s }
+            }
+        }
+        return String(data: d, encoding: .isoLatin1) ?? String(decoding: d, as: UTF8.self)
+    }
+
     private func resolveFetch(_ id: Int, _ ok: Bool, _ val: String) {
         context.objectForKeyedSubscript("__resolve")?.call(withArguments: [id, ok, val])
     }
 
     // MARK: DOM
 
-    private func handle(_ e: Element) -> Int {
+    private func handle(_ e: Node) -> Int {
         let oid = ObjectIdentifier(e)
         if let h = nodeIds[oid] { return h }
         nextNode += 1
@@ -266,7 +281,33 @@ final class JSEngine {
         default:
             break
         }
-        guard let el = nodes[h] else { return "null" }
+        guard let node = nodes[h] else { return "null" }
+        switch op {
+        case "ntype":
+            if node is TextNode { return "\"text\"" }
+            return node is Element ? "\"tag\"" : "\"comment\""
+        case "contents":
+            return ints((0..<node.childNodeSize()).map { handle(node.childNode($0)) })
+        default:
+            break
+        }
+        if let t = node as? TextNode {
+            switch op {
+            case "text", "html": return jsonString(t.getWholeText())
+            case "outer": return jsonString((try? t.outerHtml()) ?? t.getWholeText())
+            case "tag": return jsonString("#text")
+            case "parent":
+                if let p = t.parent() { return ints([handle(p)]) }
+                return "[]"
+            case "children", "select", "next", "prev": return "[]"
+            case "attrs": return "{}"
+            case "is", "hasclass": return "false"
+            case "remove": _ = try? t.remove()
+            default: break
+            }
+            return "null"
+        }
+        guard let el = node as? Element else { return "null" }
         switch op {
         case "select":
             guard let els = try? el.select(a) else { return "[]" }

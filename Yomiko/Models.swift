@@ -62,7 +62,18 @@ struct LibraryItem: Codable, Identifiable {
     var chapters: [Chapter]
     var read: Set<String>
     var downloaded: Set<String>
+    var fresh: Set<String>? = nil      // rozdziały dodane od ostatniego wejścia (znacznik NEW)
     var id: String { entry.id }
+}
+
+/// Rozmiar katalogu na dysku (bajty).
+func dirSize(_ url: URL) -> Int64 {
+    guard let en = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+    var total: Int64 = 0
+    for case let f as URL in en {
+        total += Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+    return total
 }
 
 func stableHash(_ s: String) -> String {

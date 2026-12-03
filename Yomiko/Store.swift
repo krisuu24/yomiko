@@ -7,6 +7,7 @@ final class Store: ObservableObject {
     @Published var installed: [InstalledSource] = [] { didSet { Self.save(installed, "installed.json") } }
     @Published var library: [LibraryItem] = [] { didSet { Self.save(library, "library.json") } }
     @Published var message: String?
+    @Published var updating = false
     @Published var suwayomi: SuwayomiConfig? = nil {
         didSet {
             if let c = suwayomi, let d = try? JSONEncoder().encode(c) {
@@ -171,13 +172,21 @@ final class Store: ObservableObject {
     func toggleLibrary(_ e: Entry, type: SourceType, chapters: [Chapter]) {
         if let i = library.firstIndex(where: { $0.id == e.id }) {
             library.remove(at: i)
+            try? FileManager.default.removeItem(at: entryDir(e))   // pobrane pliki usuwanego tytułu
         } else {
             library.append(LibraryItem(entry: e, type: type, chapters: chapters, read: [], downloaded: []))
         }
     }
 
     func setRead(_ id: String, urls: [String], read: Bool) {
-        update(id) { if read { $0.read.formUnion(urls) } else { $0.read.subtract(urls) } }
+        update(id) {
+            if read {
+                $0.read.formUnion(urls)
+                $0.fresh?.subtract(urls)
+            } else {
+                $0.read.subtract(urls)
+            }
+        }
     }
 
     /// Oznacza wszystkie rozdziały wszystkich tytułów w bibliotece jako przeczytane / nieprzeczytane.
@@ -185,6 +194,7 @@ final class Store: ObservableObject {
         library = library.map { item in
             var it = item
             it.read = read ? Set(it.chapters.map { $0.url }) : []
+            if read { it.fresh = nil }
             return it
         }
     }
@@ -197,7 +207,82 @@ final class Store: ObservableObject {
         }
     }
 
+    // MARK: updates (NEW)
+
+    /// Zapisuje świeżą listę rozdziałów; rozdziały, których wcześniej nie było, dostają znacznik NEW.
+    @discardableResult
+    func applyChapters(_ id: String, _ ch: [Chapter], entry: Entry? = nil) -> Int {
+        var added = 0
+        update(id) { it in
+            if let e = entry { it.entry = e }
+            let old = Set(it.chapters.map { $0.url })
+            if !old.isEmpty {
+                let newOnes = ch.map { $0.url }.filter { !old.contains($0) }
+                added = newOnes.count
+                var f = it.fresh ?? []
+                f.formUnion(newOnes)
+                it.fresh = f.subtracting(it.read)
+            }
+            it.chapters = ch
+        }
+        return added
+    }
+
+    /// Odświeża listy rozdziałów wszystkich tytułów w bibliotece (3 naraz).
+    func checkUpdates() async {
+        if updating { return }
+        let items = library
+        guard !items.isEmpty else { return }
+        updating = true
+        var engs: [Int: SourceEngine] = [:]
+        for (i, it) in items.enumerated() { engs[i] = try? engine(for: it.entry.sourceId) }
+
+        let results: [(Int, [Chapter]?)] = await withTaskGroup(of: (Int, [Chapter]?).self) { group in
+            var iterator = items.enumerated().makeIterator()
+            for _ in 0..<min(3, items.count) {
+                if let (i, it) = iterator.next() {
+                    let eng = engs[i]
+                    let url = it.entry.url
+                    group.addTask {
+                        guard let eng = eng, let ch = try? await eng.chapters(url) else { return (i, nil) }
+                        return (i, ch.map { Chapter(url: $0.url, name: $0.name, date: $0.date) })
+                    }
+                }
+            }
+            var out: [(Int, [Chapter]?)] = []
+            while let r = await group.next() {
+                out.append(r)
+                if let (i, it) = iterator.next() {
+                    let eng = engs[i]
+                    let url = it.entry.url
+                    group.addTask {
+                        guard let eng = eng, let ch = try? await eng.chapters(url) else { return (i, nil) }
+                        return (i, ch.map { Chapter(url: $0.url, name: $0.name, date: $0.date) })
+                    }
+                }
+            }
+            return out
+        }
+
+        var found = 0
+        for (i, ch) in results {
+            if let ch = ch, !ch.isEmpty { found += applyChapters(items[i].id, ch) }
+        }
+        updating = false
+        message = found > 0 ? "Found \(found) new chapter\(found == 1 ? "" : "s")." : "No new chapters."
+    }
+
     // MARK: downloads
+
+    func entryDir(_ e: Entry) -> URL {
+        Self.docs.appendingPathComponent("downloads/\(stableHash(e.id))", isDirectory: true)
+    }
+
+    func deleteAllDownloads(_ e: Entry) {
+        try? FileManager.default.removeItem(at: entryDir(e))
+        update(e.id) { $0.downloaded = [] }
+    }
+
     func chapterDir(_ e: Entry, _ c: Chapter) -> URL {
         Self.docs.appendingPathComponent("downloads/\(stableHash(e.id))/\(stableHash(c.url))", isDirectory: true)
     }

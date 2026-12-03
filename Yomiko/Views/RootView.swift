@@ -26,45 +26,78 @@ struct RootView: View {
 
 struct LibraryView: View {
     @EnvironmentObject var store: Store
-    @State var askUnread = false
-    let columns = [GridItem(.adaptive(minimum: 105), spacing: 10)]
+    @State var query = ""
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if store.library.isEmpty {
-                    Text("Library is empty.\nInstall a source in Extensions, browse it and add a title.")
-                        .multilineTextAlignment(.center).foregroundColor(.secondary).padding(40)
-                }
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(store.library) { it in
-                        NavigationLink {
-                            DetailView(entry: it.entry, type: it.type)
-                        } label: {
-                            CoverCell(title: it.entry.title, cover: it.entry.cover,
-                                      headers: store.headers(for: it.entry.sourceId),
-                                      badge: it.chapters.filter { !it.read.contains($0.url) }.count)
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button {
-                                store.setRead(it.id, urls: it.chapters.map { $0.url }, read: true)
-                            } label: { Label("Mark all read", systemImage: "eye") }
-                            Button {
-                                store.setRead(it.id, urls: it.chapters.map { $0.url }, read: false)
-                            } label: { Label("Mark all unread", systemImage: "eye.slash") }
-                            Button(role: .destructive) {
-                                store.toggleLibrary(it.entry, type: it.type, chapters: it.chapters)
-                            } label: { Label("Remove from library", systemImage: "trash") }
-                        }
+            LibraryContent(query: query)
+                .navigationTitle("Library")
+                .searchable(text: $query, prompt: "Search library")
+        }
+    }
+}
+
+struct LibraryContent: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismissSearch) var dismissSearch
+    let query: String
+    @State var askUnread = false
+    let columns = [GridItem(.adaptive(minimum: 105), spacing: 10)]
+
+    var items: [LibraryItem] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.isEmpty { return store.library }
+        return store.library.filter {
+            $0.entry.title.localizedCaseInsensitiveContains(q) ||
+            ($0.entry.author ?? "").localizedCaseInsensitiveContains(q)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            if store.library.isEmpty {
+                Text("Library is empty.\nInstall a source in Extensions, browse it and add a title.")
+                    .multilineTextAlignment(.center).foregroundColor(.secondary).padding(40)
+            } else if items.isEmpty {
+                Text("No titles match “\(query)”.").foregroundColor(.secondary).padding(40)
+            }
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(items) { it in
+                    NavigationLink {
+                        DetailView(entry: it.entry, type: it.type)
+                    } label: {
+                        CoverCell(title: it.entry.title, cover: it.entry.cover,
+                                  headers: store.headers(for: it.entry.sourceId),
+                                  badge: it.chapters.filter { !it.read.contains($0.url) }.count,
+                                  isNew: !(it.fresh ?? []).isEmpty)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            store.setRead(it.id, urls: it.chapters.map { $0.url }, read: true)
+                        } label: { Label("Mark all read", systemImage: "eye") }
+                        Button {
+                            store.setRead(it.id, urls: it.chapters.map { $0.url }, read: false)
+                        } label: { Label("Mark all unread", systemImage: "eye.slash") }
+                        Button(role: .destructive) {
+                            store.toggleLibrary(it.entry, type: it.type, chapters: it.chapters)
+                        } label: { Label("Remove from library", systemImage: "trash") }
                     }
                 }
-                .padding()
             }
-            .navigationTitle("Library")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+            .padding()
+        }
+        .refreshable { await store.checkUpdates() }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if store.updating {
+                    ProgressView()
+                } else {
                     Menu {
+                        Button { Task { await store.checkUpdates() } } label: {
+                            Label("Check for updates", systemImage: "arrow.clockwise")
+                        }
+                        Divider()
                         Button { store.setAllRead(true) } label: {
                             Label("Mark everything as read", systemImage: "eye")
                         }
@@ -74,48 +107,59 @@ struct LibraryView: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
-            .confirmationDialog("Mark every chapter of every title in your library as unread?",
-                                isPresented: $askUnread, titleVisibility: .visible) {
-                Button("Mark everything as unread", role: .destructive) { store.setAllRead(false) }
-                Button("Cancel", role: .cancel) {}
-            }
         }
+        .confirmationDialog("Mark every chapter of every title in your library as unread?",
+                            isPresented: $askUnread, titleVisibility: .visible) {
+            Button("Mark everything as unread", role: .destructive) { store.setAllRead(false) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .onDisappear { dismissSearch() }      // chowa wyszukiwarkę po wejściu w tytuł
     }
 }
 
 // MARK: - Browse (grouped: type > origin > language)
 
 struct BrowseView: View {
-    @EnvironmentObject var store: Store
     @State var query = ""
+
+    var body: some View {
+        NavigationStack {
+            BrowseContent(query: query)
+                .navigationTitle("Browse")
+                .searchable(text: $query, prompt: "Filter sources")
+        }
+    }
+}
+
+struct BrowseContent: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismissSearch) var dismissSearch
+    let query: String
 
     var filtered: [InstalledSource] {
         query.isEmpty ? store.installed : store.installed.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if store.installed.isEmpty {
-                    Text("No sources installed. Add a repository and install sources in the Extensions tab.")
-                        .foregroundColor(.secondary)
-                }
-                ForEach(SourceType.allCases, id: \.self) { t in
-                    let items = filtered.filter { $0.type == t }
-                    if !items.isEmpty {
-                        Section(t == .manga ? "Manga" : "Novels") {
-                            if query.isEmpty {
-                                SourceGroups(items: items)
-                            } else {
-                                ForEach(items) { s in SourceRow(source: s) }
-                            }
+        List {
+            if store.installed.isEmpty {
+                Text("No sources installed. Add a repository and install sources in the Extensions tab.")
+                    .foregroundColor(.secondary)
+            }
+            ForEach(SourceType.allCases, id: \.self) { t in
+                let items = filtered.filter { $0.type == t }
+                if !items.isEmpty {
+                    Section(t == .manga ? "Manga" : "Novels") {
+                        if query.isEmpty {
+                            SourceGroups(items: items)
+                        } else {
+                            ForEach(items) { s in SourceRow(source: s) }
                         }
                     }
                 }
             }
-            .navigationTitle("Browse")
-            .searchable(text: $query, prompt: "Filter sources")
         }
+        .onDisappear { dismissSearch() }      // chowa wyszukiwarkę po wejściu w źródło
     }
 }
 

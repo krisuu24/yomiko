@@ -48,6 +48,119 @@
   g.__timerFire = function (id) { var f = timers[id]; delete timers[id]; if (f) f(); };
   g.queueMicrotask = g.queueMicrotask || function (f) { Promise.resolve().then(f); };
 
+  // ---------- misc browser-ish globals ----------
+  g.window = g.window || g;
+  g.self = g.self || g;
+  g.navigator = g.navigator || { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', language: 'en-US', languages: ['en-US'] };
+  g.performance = g.performance || { now: function () { return Date.now(); } };
+  g.structuredClone = g.structuredClone || function (o) { return o === undefined ? o : JSON.parse(JSON.stringify(o)); };
+  g.crypto = g.crypto || {
+    getRandomValues: function (a) {
+      var max = Math.pow(2, 8 * (a.BYTES_PER_ELEMENT || 1));
+      for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * max);
+      return a;
+    },
+    randomUUID: function () {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+        var r = Math.floor(Math.random() * 16);
+        return (c === 'x' ? r : ((r & 3) | 8)).toString(16);
+      });
+    }
+  };
+  function webStore() {
+    var m = {};
+    return {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; },
+      setItem: function (k, v) { m[k] = String(v); },
+      removeItem: function (k) { delete m[k]; },
+      clear: function () { m = {}; },
+      key: function (i) { return Object.keys(m)[i] || null; },
+      get length() { return Object.keys(m).length; }
+    };
+  }
+  g.localStorage = g.localStorage || webStore();
+  g.sessionStorage = g.sessionStorage || webStore();
+
+  // ---------- TextEncoder / TextDecoder ----------
+  function utf8Encode(str) {
+    var out = [];
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+        var d = str.charCodeAt(i + 1);
+        if (d >= 0xDC00 && d <= 0xDFFF) { c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00); i++; }
+      }
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0x10000) out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else out.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return new Uint8Array(out);
+  }
+  function utf8Decode(u8) {
+    var out = '', i = 0;
+    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) i = 3;
+    while (i < u8.length) {
+      var b = u8[i++], cp;
+      if (b < 0x80) cp = b;
+      else if (b >= 0xC2 && b < 0xE0 && i < u8.length) cp = ((b & 31) << 6) | (u8[i++] & 63);
+      else if (b >= 0xE0 && b < 0xF0 && i + 1 < u8.length) cp = ((b & 15) << 12) | ((u8[i++] & 63) << 6) | (u8[i++] & 63);
+      else if (b >= 0xF0 && b < 0xF5 && i + 2 < u8.length) cp = ((b & 7) << 18) | ((u8[i++] & 63) << 12) | ((u8[i++] & 63) << 6) | (u8[i++] & 63);
+      else cp = 0xFFFD;
+      out += String.fromCodePoint(cp);
+    }
+    return out;
+  }
+  function TextEncoder() { this.encoding = 'utf-8'; }
+  TextEncoder.prototype.encode = function (s) { return utf8Encode(s === undefined ? '' : String(s)); };
+  TextEncoder.prototype.encodeInto = function (s, dest) {
+    var b = utf8Encode(String(s)), n = Math.min(b.length, dest.length);
+    for (var i = 0; i < n; i++) dest[i] = b[i];
+    return { read: String(s).length, written: n };
+  };
+  function TextDecoder(label) { this.encoding = String(label || 'utf-8').toLowerCase(); }
+  TextDecoder.prototype.decode = function (buf) {
+    if (buf == null) return '';
+    var u8 = buf instanceof ArrayBuffer ? new Uint8Array(buf)
+      : (ArrayBuffer.isView(buf) ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : new Uint8Array(buf));
+    if (/^(latin1|iso-8859-1|windows-1252|ascii|us-ascii)$/.test(this.encoding)) {
+      var s = '';
+      for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+      return s;
+    }
+    return utf8Decode(u8);
+  };
+  g.TextEncoder = g.TextEncoder || TextEncoder;
+  g.TextDecoder = g.TextDecoder || TextDecoder;
+
+  // ---------- Headers / AbortController ----------
+  function Headers(init) {
+    this._m = {};
+    var self = this;
+    if (init) {
+      if (Array.isArray(init)) init.forEach(function (p) { self.append(p[0], p[1]); });
+      else if (typeof init.forEach === 'function') init.forEach(function (v, k) { self.set(k, v); });
+      else Object.keys(init).forEach(function (k) { self.set(k, init[k]); });
+    }
+  }
+  Headers.prototype.append = function (k, v) { k = String(k).toLowerCase(); this._m[k] = this._m[k] !== undefined ? this._m[k] + ', ' + v : String(v); };
+  Headers.prototype.set = function (k, v) { this._m[String(k).toLowerCase()] = String(v); };
+  Headers.prototype.get = function (k) { var v = this._m[String(k).toLowerCase()]; return v === undefined ? null : v; };
+  Headers.prototype.has = function (k) { return this._m[String(k).toLowerCase()] !== undefined; };
+  Headers.prototype['delete'] = function (k) { delete this._m[String(k).toLowerCase()]; };
+  Headers.prototype.forEach = function (f) { var m = this._m; Object.keys(m).forEach(function (k) { f(m[k], k); }); };
+  Headers.prototype.keys = function () { return Object.keys(this._m)[Symbol.iterator](); };
+  Headers.prototype.values = function () { var m = this._m; return Object.keys(m).map(function (k) { return m[k]; })[Symbol.iterator](); };
+  Headers.prototype.entries = function () { var m = this._m; return Object.keys(m).map(function (k) { return [k, m[k]]; })[Symbol.iterator](); };
+  Headers.prototype[Symbol.iterator] = Headers.prototype.entries;
+  g.Headers = g.Headers || Headers;
+
+  function AbortController() {
+    this.signal = { aborted: false, addEventListener: function () {}, removeEventListener: function () {} };
+  }
+  AbortController.prototype.abort = function () { this.signal.aborted = true; };
+  g.AbortController = g.AbortController || AbortController;
+
   // ---------- URLSearchParams / URL / FormData ----------
   function dec(s) { try { return decodeURIComponent(String(s).replace(/\+/g, ' ')); } catch (e) { return s; } }
   function enc(s) { return encodeURIComponent(s).replace(/%20/g, '+'); }
@@ -166,15 +279,21 @@
       },
       text: function () { return Promise.resolve(r.body); },
       json: function () { return Promise.resolve().then(function () { return JSON.parse(r.body); }); },
+      arrayBuffer: function () { return Promise.resolve(utf8Encode(String(r.body)).buffer); },
       clone: function () { return makeResponse(r); }
     };
   }
-  function fetchApi(url, init) {
-    init = init || {};
-    var headers = {}, ih = init.headers || {};
+  function plainHeaders(ih) {
+    var headers = {};
+    ih = ih || {};
     if (Array.isArray(ih)) ih.forEach(function (p) { headers[p[0]] = p[1]; });
     else if (typeof ih.forEach === 'function') ih.forEach(function (v, k) { headers[k] = v; });
     else Object.keys(ih).forEach(function (k) { headers[k] = ih[k]; });
+    return headers;
+  }
+  function fetchApi(url, init) {
+    init = init || {};
+    var headers = plainHeaders(init.headers);
     var body = init.body;
     if (body instanceof FormData) {
       var mp = body.__multipart();
@@ -196,6 +315,19 @@
     });
   }
   function lnFetchText(url, init) { return fetchApi(url, init).then(function (r) { return r.text(); }); }
+  function fetchFile(url, init) {
+    init = init || {};
+    return new Promise(function (res, rej) {
+      var id = ++__id;
+      __pending[id] = {
+        res: function (v) { try { res(JSON.parse(v).bodyB64 || ''); } catch (e) { rej(e); } },
+        rej: rej
+      };
+      __nativeFetchRaw(String(url), JSON.stringify({ method: init.method || 'GET', headers: plainHeaders(init.headers),
+        body: init.body == null ? null : String(init.body), binary: true }), id);
+    });
+  }
+  g.fetch = g.fetch || fetchApi;
   function unsupported(name) { return function () { return Promise.reject(new Error(name + ' is not supported in Yomiko')); }; }
 
   // ---------- dayjs (minimal) ----------
@@ -365,11 +497,13 @@
   function nodeFor(h) {
     var n = nodeCache[h];
     if (n) return n;
-    n = { type: 'tag', __h: h };
+    n = { __h: h };
+    Object.defineProperty(n, 'type', { get: function () { return D('ntype', h); }, enumerable: true });
+    Object.defineProperty(n, 'data', { get: function () { return D('text', h); } });
     Object.defineProperty(n, 'name', { get: function () { return D('tag', h); }, enumerable: true });
     Object.defineProperty(n, 'tagName', { get: function () { return String(D('tag', h)).toUpperCase(); } });
     Object.defineProperty(n, 'attribs', { get: function () { return D('attrs', h) || {}; }, enumerable: true });
-    Object.defineProperty(n, 'children', { get: function () { return (D('children', h) || []).map(nodeFor); } });
+    Object.defineProperty(n, 'children', { get: function () { return (D('contents', h) || []).map(nodeFor); } });
     Object.defineProperty(n, 'parent', { get: function () { var p = D('parent', h) || []; return p.length ? nodeFor(p[0]) : null; } });
     nodeCache[h] = n;
     return n;
@@ -472,7 +606,11 @@
     var r = wrap(uniq(out));
     return sel ? r.filter(sel) : r;
   };
-  CP.contents = CP.children;
+  CP.contents = function () {
+    var out = [];
+    this._hs.forEach(function (h) { out = out.concat(D('contents', h) || []); });
+    return wrap(uniq(out));
+  };
   CP.parent = function (sel) {
     var out = [];
     this._hs.forEach(function (h) { var p = parentOf(h); if (p) out.push(p); });
@@ -576,7 +714,7 @@
     'htmlparser2': htmlparser2Mod,
     '@libs/htmlparser2': htmlparser2Mod,
     'dayjs': dayjs,
-    '@libs/fetch': { fetchApi: fetchApi, fetchText: lnFetchText, fetchFile: unsupported('fetchFile'), fetchProto: unsupported('fetchProto') },
+    '@libs/fetch': { fetchApi: fetchApi, fetchText: lnFetchText, fetchFile: fetchFile, fetchProto: unsupported('fetchProto') },
     '@libs/novelStatus': { NovelStatus: { Unknown: 'Unknown', Ongoing: 'Ongoing', Completed: 'Completed', Licensed: 'Licensed', PublishingFinished: 'Publishing Finished', Cancelled: 'Cancelled', OnHiatus: 'On Hiatus' } },
     '@libs/defaultCover': { defaultCover: 'https://github.com/LNReader/lnreader-plugins/blob/main/public/static/coverNotAvailable.webp?raw=true' },
     '@libs/filterInputs': { FilterTypes: { TextInput: 'Text', Picker: 'Picker', CheckboxGroup: 'Checkbox', Switch: 'Switch', ExcludableCheckboxGroup: 'XCheckbox' } },
@@ -587,6 +725,7 @@
   };
   modules['@/types/constants'] = { defaultCover: modules['@libs/defaultCover'].defaultCover };
   modules['@libs/utils'] = {};
+  modules['@libs/aes'] = { __unsupported: true };
 
   g.__require = function (name) {
     var m = modules[name];

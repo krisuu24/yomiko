@@ -33,6 +33,11 @@ https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json
 - **Porządek w źródłach:** Browse = typ → pochodzenie (repo / Suwayomi) → język, zwijane listy + pole filtra. Extensions = repozytorium → język, z wyszukiwarką.
 - **Zoom:** manga – szczypanie i podwójne dotknięcie (1×–4×, przewijanie w obu osiach), też z menu `…`; nowele – szczypanie zmienia rozmiar tekstu.
 - **Czytnik mangi:** pasek menu i zakładki chowają się przy przewijaniu; pojedyncze dotknięcie pokazuje/chowa je ponownie (podwójne = zoom).
+- **Continue reading:** przycisk na górze strony tytułu (*Start reading* / *Continue reading* / *Read again*) otwiera rozdział po ostatnio przeczytanym.
+- **Nowe rozdziały (NEW):** po wejściu w tytuł z biblioteki nowo dodane rozdziały dostają zielony znacznik NEW (znika po przeczytaniu); okładka w bibliotece też ma NEW. *Check for updates* w menu biblioteki albo pociągnięcie biblioteki w dół sprawdza wszystkie tytuły naraz.
+- **Biblioteka:** wyszukiwarka po tytule i autorze. Usunięcie tytułu z biblioteki kasuje też jego pobrane pliki.
+- **Downloads:** oprócz kolejki sekcja *Downloaded* – lista tytułów z liczbą rozdziałów i rozmiarem na dysku, łączny rozmiar, przesunięcie w lewo = usuń pobrane pliki tytułu.
+- **Wyszukiwarka** w Library/Browse chowa się po wejściu w tytuł lub źródło.
 - **Filtry źródeł:** ikona filtra w widoku źródła (jeśli źródło je udostępnia).
 - **Tłumacz** (iOS 18+): menu `…` w czytniku → *Translate chapter* (nowele: akapity; manga: OCR + nakładka).
 - Ikona aplikacji i motyw ciemny.
@@ -46,7 +51,7 @@ Dodajesz w **Extensions → Add repository** (lub link `yomiko://add-repo?url=�
 ```
 
 **b) Wtyczki LNReader (nowele)** – ten sam format indeksu `plugins.min.json` (`id, name, site, lang, version, url, iconUrl`). Przycisk **Add LNReader repository (novels)** dodaje oficjalne repo (adres zbudowany według wzorca z dokumentacji LNReader: `…/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json`; jeśli się nie wczyta, wklej adres ręcznie). Można też dodać dowolny fork.
-Zgodność jest **częściowa**: Yomiko udostępnia wtyczkom `cheerio` (oparte na SwiftSoup), `fetchApi/fetchText`, `htmlparser2` (uproszczony), `dayjs` (uproszczony), `FilterTypes`, `NovelStatus`, `defaultCover`, `URL`, `URLSearchParams`, `FormData`, `setTimeout`, `atob/btoa`, prosty `storage`. Wtyczka, która używa czegoś spoza tej listy (np. `fetchFile`/pobieranie binarne, `proseMirrorToHtml`, ustawienia wtyczki), zgłosi błąd „Unsupported LNReader module…” albo nie zadziała. Wtyczki nie były testowane na prawdziwych stronach.
+Zgodność jest **częściowa**: Yomiko udostępnia wtyczkom `cheerio` (oparte na SwiftSoup, razem z węzłami tekstowymi przez `.contents()`), `fetchApi/fetchText/fetchFile` oraz globalne `fetch`, `htmlparser2` (uproszczony), `dayjs` (uproszczony), `FilterTypes`, `NovelStatus`, `defaultCover`, `URL`, `URLSearchParams`, `FormData`, `Headers`, `TextEncoder/TextDecoder`, `AbortController`, `crypto`, `localStorage/sessionStorage`, `setTimeout`, `atob/btoa`, prosty `storage`. Odpowiedzi serwerów w innym kodowaniu niż UTF-8 (np. GBK) są dekodowane według nagłówka Content-Type. Wtyczka, która używa czegoś spoza tej listy (np. `@libs/aes`, `proseMirrorToHtml`, ustawienia wtyczki), zgłosi błąd „Unsupported LNReader module…” albo nie zadziała. Wtyczki nie były testowane na prawdziwych stronach.
 
 ## 5. Tłumacz
 Apple Translation (na urządzeniu, wymaga iOS 18+; przy pierwszym użyciu system może pobrać pakiet językowy). Język docelowy – w tym samym menu (domyślnie polski). Manga: Vision OCR łączy linie w „dymki”, tłumaczenie nakładane jest na białe pola; jakość zależy od OCR.

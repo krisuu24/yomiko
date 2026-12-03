@@ -13,6 +13,20 @@ struct DetailView: View {
     var current: Entry { info ?? entry }
     var item: LibraryItem? { store.item(entry.id) }
 
+    /// Rozdział do kontynuacji: pierwszy po ostatnio przeczytanym (albo pierwszy, albo ostatni gdy wszystko przeczytane).
+    var continueIndex: Int? {
+        guard !chapters.isEmpty else { return nil }
+        let read = item?.read ?? []
+        guard let lastRead = chapters.lastIndex(where: { read.contains($0.url) }) else { return 0 }
+        return lastRead + 1 < chapters.count ? lastRead + 1 : lastRead
+    }
+    var continueLabel: String {
+        guard let i = continueIndex else { return "" }
+        let read = item?.read ?? []
+        if !chapters.contains(where: { read.contains($0.url) }) { return "Start reading" }
+        return read.contains(chapters[i].url) ? "Read again" : "Continue reading"
+    }
+
     var body: some View {
         List {
             Section {
@@ -24,6 +38,19 @@ struct DetailView: View {
                         Text(current.title).font(.headline)
                         if let a = current.author, !a.isEmpty {
                             Text(a).font(.subheadline).foregroundColor(.secondary)
+                        }
+                    }
+                }
+                if let ci = continueIndex {
+                    NavigationLink {
+                        ReaderView(entry: current, type: type, chapters: chapters, index: ci)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "play.fill")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(continueLabel).bold()
+                                Text(chapters[ci].name).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -64,6 +91,7 @@ struct DetailView: View {
         let ch = chapters[i]
         let isRead = item?.read.contains(ch.url) ?? false
         let isDl = item?.downloaded.contains(ch.url) ?? false
+        let isNew = !isRead && (item?.fresh?.contains(ch.url) ?? false)
         let job = downloads.job(entry.id, ch.url)
         NavigationLink {
             ReaderView(entry: current, type: type, chapters: chapters, index: i)
@@ -71,7 +99,14 @@ struct DetailView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     VStack(alignment: .leading) {
-                        Text(ch.name).foregroundColor(isRead ? .secondary : .primary)
+                        HStack(spacing: 6) {
+                            Text(ch.name).foregroundColor(isRead ? .secondary : .primary)
+                            if isNew {
+                                Text("NEW").font(.system(size: 9, weight: .heavy))
+                                    .padding(.horizontal, 5).padding(.vertical, 2)
+                                    .background(Color.green).foregroundColor(.black).cornerRadius(5)
+                            }
+                        }
                         if let d = ch.date, !d.isEmpty { Text(d).font(.caption2).foregroundColor(.secondary) }
                     }
                     Spacer()
@@ -128,7 +163,7 @@ struct DetailView: View {
             info = merged
             let ch = try await eng.chapters(entry.url).map { Chapter(url: $0.url, name: $0.name, date: $0.date) }
             chapters = ch
-            store.update(entry.id) { $0.entry = merged; $0.chapters = ch }
+            store.applyChapters(entry.id, ch, entry: merged)
         } catch {
             self.error = error.localizedDescription
         }

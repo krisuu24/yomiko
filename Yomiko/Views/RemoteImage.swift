@@ -63,6 +63,7 @@ struct CoverCell: View {
     let cover: String?
     var headers: [String: String] = [:]
     var badge: Int = 0
+    var isNew: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -71,6 +72,12 @@ struct CoverCell: View {
                 .overlay(RemoteImage(url: cover, headers: headers, mode: .fill))
                 .clipped()
                 .cornerRadius(8)
+                .overlay(alignment: .topTrailing) {
+                    if isNew {
+                        Text("NEW").font(.system(size: 9, weight: .heavy)).padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.green).foregroundColor(.black).cornerRadius(5).padding(4)
+                    }
+                }
                 .overlay(alignment: .topLeading) {
                     if badge > 0 {
                         Text("\(badge)").font(.caption2).bold().padding(.horizontal, 6).padding(.vertical, 2)

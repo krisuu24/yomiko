@@ -106,26 +106,11 @@ struct GlobalSearchView: View {
 
         await withTaskGroup(of: (Int, [Entry], String?).self) { group in
             var iterator = srcs.enumerated().makeIterator()
-
-            func launch(_ i: Int, _ s: InstalledSource) {
-                let eng = engines[i]
-                group.addTask {
-                    guard let eng = eng else { return (i, [], "Source is not available") }
-                    do {
-                        let res = try await eng.search(q, 1, filters: [:])
-                        let entries = res.entries.prefix(15).map {
-                            Entry(sourceId: s.id, url: $0.url ?? "", title: $0.title, cover: $0.cover,
-                                  author: $0.author, summary: $0.summary)
-                        }
-                        return (i, Array(entries), nil)
-                    } catch {
-                        return (i, [], error.localizedDescription)
-                    }
-                }
-            }
-
             for _ in 0..<min(5, srcs.count) {
-                if let (i, s) = iterator.next() { launch(i, s) }
+                if let (i, s) = iterator.next() {
+                    let eng = engines[i]
+                    group.addTask { await GlobalSearchView.searchOne(i, s, q, eng) }
+                }
             }
             while let (i, entries, err) = await group.next() {
                 if g == gen, i < results.count {
@@ -133,9 +118,26 @@ struct GlobalSearchView: View {
                     results[i].error = err
                     results[i].done = true
                 }
-                if let (j, s) = iterator.next() { launch(j, s) }
+                if let (j, s) = iterator.next() {
+                    let eng = engines[j]
+                    group.addTask { await GlobalSearchView.searchOne(j, s, q, eng) }
+                }
             }
         }
         if g == gen { running = false }
+    }
+
+    static func searchOne(_ i: Int, _ s: InstalledSource, _ q: String, _ eng: SourceEngine?) async -> (Int, [Entry], String?) {
+        guard let eng = eng else { return (i, [], "Source is not available") }
+        do {
+            let res = try await eng.search(q, 1, filters: [:])
+            let entries = res.entries.prefix(15).map {
+                Entry(sourceId: s.id, url: $0.url ?? "", title: $0.title, cover: $0.cover,
+                      author: $0.author, summary: $0.summary)
+            }
+            return (i, Array(entries), nil)
+        } catch {
+            return (i, [], error.localizedDescription)
+        }
     }
 }
