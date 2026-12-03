@@ -1,117 +1,88 @@
-# Yomiko – czytnik manga i nowel na iOS (w stylu Mihon + LNReader)
+# Yomiko – czytnik manga i nowel na iOS
 
-Biblioteka, przeglądanie źródeł, pobieranie rozdziałów offline, czytnik (manga: przewijanie pionowe, nowele: tekst z regulacją czcionki), **repozytoria źródeł** dodawane po URL.
+Biblioteka, wyszukiwanie we wszystkich źródłach naraz, kolejka pobierania z paskiem i prędkością, czytnik z zoomem, tłumacz, repozytoria źródeł (JS), wtyczki LNReader i serwer Suwayomi (rozszerzenia Mihon). Motyw aplikacji jest zawsze ciemny.
 
-## Ważne: czego NIE da się zrobić
-- **Rozszerzenia Mihon/Tachiyomi (.apk, Kotlin) nie działają na iOS** – to kod na Androida. Listy z sekcji Android na Wotaku nie zadziałają w tej aplikacji.
-- Yomiko ma własny, prosty format źródeł (JavaScript, jak wtyczki LNReadera), a indeks repozytorium ma ten sam kształt co `plugins.min.json` LNReadera (`id, name, lang, version, url, iconUrl, site`). Same pliki JS z LNReadera **nie są** w pełni kompatybilne (używają cheerio/`require`) – trzeba je przepisać na API poniżej. Przykład: `plugins/mangadex.js`.
-- Kod nie był kompilowany w tym środowisku (brak Xcode). Pierwszy build na GitHub Actions może wymagać drobnych poprawek – log błędów wklej do czatu.
+## Ważne: ograniczenia
+- Rozszerzenia Mihon/Tachiyomi to kod na Androida i **nie uruchomią się na iOS**. Do tego służy serwer **Suwayomi** (patrz sekcja 6).
+- Kod **nie był kompilowany** (brak Xcode w środowisku, w którym powstał). Pierwszy build na GitHub Actions może wymagać poprawek – log błędów z kroku *Build* wklej do czatu. Przetestowane zostały tylko: warstwa JS zgodności z LNReader (w Node, z atrapami natywnych funkcji) i generator źródła AltStore.
 
-## 1. Zbudowanie IPA (nie potrzebujesz Maca)
-1. Załóż konto na github.com i utwórz repozytorium (**publiczne** = darmowe minuty na macOS; prywatne zużywa je 10x szybciej).
-2. Wrzuć do niego zawartość tego folderu (razem z ukrytym folderem `.github`). Najpewniej przez git:
+## 1. Build IPA (bez Maca) i wydania
+1. Repozytorium na GitHubie (publiczne = darmowe minuty macOS). Rozpakuj paczkę na zawartość repo (razem z `.github/`, `tools/`, `shim/`), potem:
    ```
-   git init && git add -A && git commit -m init
-   git branch -M main
-   git remote add origin https://github.com/TWOJ_LOGIN/yomiko.git
-   git push -u origin main
+   git rm -f altstore-source.json      # stary plik, zastąpiony szablonem
+   git add -A && git commit -m "update" && git push
    ```
-3. Zakładka **Actions → Build IPA** (uruchomi się sama po pushu; można też „Run workflow"). Trwa ok. 5–10 min.
-4. Gotowy plik: Actions → ostatni run → **Artifacts → Yomiko-ipa** (zip z `Yomiko.ipa`) albo **Releases → latest → Yomiko.ipa**.
+   Musi to być gałąź `main`.
+2. **Actions → Build IPA**. Każdy build tworzy **nowe wydanie** `v1.0.N` z plikiem `Yomiko-1.0.N.ipa`. Stare wydania nigdy nie są nadpisywane ani usuwane, więc wszystkie wersje zostają dostępne w **Releases**. (Stare wydanie `latest` z poprzedniej wersji workflow możesz usunąć ręcznie.)
+3. Workflow ma uprawnienia zapisu (`contents: write`). Jeśli krok wydania zgłasza brak uprawnień: **Settings → Actions → General → Workflow permissions → Read and write**.
 
 ## 2. Instalacja na iPhonie (AltStore)
-Konto Apple ID darmowe wystarczy. Ograniczenia: podpis ważny **7 dni** (AltStore odświeża go sam, gdy telefon i komputer są w tej samej sieci Wi‑Fi), maks. 3 aktywne aplikacje.
+Szczegóły AltServer/AltStore (Windows/macOS, Tryb programisty, „Sync over Wi‑Fi”, ważność podpisu 7 dni) – jak w poprzedniej instrukcji. Skrót: AltStore → **My Apps → „+”** → wybierz pobrany `Yomiko-1.0.N.ipa`.
 
-**Windows**
-1. Zainstaluj iTunes i iCloud ze strony apple.com (wersje *nie* ze Sklepu Microsoft).
-2. Pobierz AltServer z altstore.io, zainstaluj, uruchom (ikona przy zegarze).
-3. Podłącz iPhone kablem, zaufaj komputerowi, w iTunes włącz „Sync over Wi‑Fi".
-4. Ikona AltServer → **Install AltStore** → wybierz iPhone → podaj Apple ID.
-**macOS**: AltServer z paska menu → Install AltStore → iPhone. Wymaga Mail plug-in (instrukcja w oknie AltServera).
+### Źródło AltStore z listą wszystkich wersji
+Po pierwszym udanym buildzie workflow tworzy gałąź **`altstore`** z plikiem `altstore-source.json` (autor: **Krisuu24**, ikona = logo Yomiko) i listą wszystkich wydań. W AltStore: **Browse → Sources → „+”** i wklej:
+```
+https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json
+```
+(`USER/REPO` = Twoje repozytorium). W AltStore możesz wtedy wybrać dowolną starszą wersję z listy *Versions*. Aktualizuje się samo przy każdym buildzie.
 
-Na iPhonie:
-1. **Ustawienia → Prywatność i bezpieczeństwo → Tryb programisty** → włącz → restart (iOS 16+).
-2. **Ustawienia → Ogólne → VPN i zarządzanie urządzeniem** → zaufaj swojemu Apple ID.
-3. Pobierz `Yomiko.ipa` na telefon (Safari → pobrane → Pliki).
-4. AltStore → **My Apps → „+"** (lewy górny róg) → wybierz `Yomiko.ipa`.
+## 3. Funkcje
+- **Search** (zakładka): jedno zapytanie do wszystkich zainstalowanych źródeł (5 naraz), wyniki pogrupowane według źródła; filtr Wszystko / Manga / Nowele.
+- **Downloads** (zakładka): kolejka z paskiem postępu, liczbą stron, rozmiarem i **prędkością**; przesunięcie w lewo = anuluj / ponów. Postęp widać też przy rozdziale w widoku tytułu. Plakietka z liczbą zadań na ikonie.
+- **Przeczytane / nieprzeczytane:** przesunięcie rozdziału w prawo, menu `…` tytułu (*Mark all as read/unread*), długie przytrzymanie okładki w bibliotece, menu `…` biblioteki (*Mark everything as unread*, z potwierdzeniem).
+- **Porządek w źródłach:** Browse = typ → pochodzenie (repo / Suwayomi) → język, zwijane listy + pole filtra. Extensions = repozytorium → język, z wyszukiwarką.
+- **Zoom:** manga – szczypanie i podwójne dotknięcie (1×–4×, przewijanie w obu osiach), też z menu `…`; nowele – szczypanie zmienia rozmiar tekstu.
+- **Czytnik mangi:** pasek menu i zakładki chowają się przy przewijaniu; pojedyncze dotknięcie pokazuje/chowa je ponownie (podwójne = zoom).
+- **Filtry źródeł:** ikona filtra w widoku źródła (jeśli źródło je udostępnia).
+- **Tłumacz** (iOS 18+): menu `…` w czytniku → *Translate chapter* (nowele: akapity; manga: OCR + nakładka).
+- Ikona aplikacji i motyw ciemny.
 
-### Opcjonalnie: własne „źródło" AltStore (aktualizacje z poziomu AltStore)
-Edytuj `altstore-source.json` (podmień `USER/REPO`, `TWOJ_NICK`, dodaj `icon.png` do repo), wrzuć na GitHub i w AltStore: **Browse → Sources → „+"** → wklej `https://raw.githubusercontent.com/USER/REPO/main/altstore-source.json`.
+## 4. Repozytoria i źródła
+Dodajesz w **Extensions → Add repository** (lub link `yomiko://add-repo?url=…`). Obsługiwane są dwa rodzaje wtyczek, wykrywane automatycznie po kodzie:
 
-### Inne metody
-Sideloadly (Windows/Mac, wystarczy przeciągnąć IPA), SideStore (odświeżanie bez komputera), TrollStore (tylko na podatnych wersjach iOS, instalacja bez 7‑dniowego limitu).
-
-## 3. Dodanie repozytorium i źródeł
-1. Wystaw folder `plugins/` (np. GitHub Pages albo „raw" z repo). Adres indeksu np.:
-   `https://raw.githubusercontent.com/USER/REPO/main/plugins/index.json`
-2. W aplikacji: **Extensions → Add repository** → wklej URL. Można też otworzyć link:
-   `yomiko://add-repo?url=https://…/index.json`
-3. Na liście źródeł dotknij **Install**, potem zakładka **Browse** → źródło → dodaj tytuł do biblioteki.
-4. Rozdziały: przeciągnij w lewo → **Download**, albo menu `…` → *Download all*.
-
-Format `index.json`:
+**a) Natywne wtyczki Yomiko** (JS, `var source = {...}`, patrz sekcja 7), indeks:
 ```json
-[{ "id":"mangadex", "name":"MangaDex", "lang":"en", "version":"1",
-   "type":"manga", "url":"mangadex.js", "iconUrl":"https://…", "site":"https://…" }]
+[{ "id":"mangadex", "name":"MangaDex", "lang":"en", "version":"1", "type":"manga", "url":"mangadex.js", "iconUrl":"https://…" }]
 ```
-`type`: `"manga"` albo `"novel"`. `url` może być względny (liczony od adresu indeksu). Zmiana `version` pokazuje przycisk **Update**.
 
-## 4. API wtyczki (JavaScript)
-Plik definiuje globalny obiekt `source`. Każda funkcja może zwracać wartość lub Promise.
-```js
-var source = {
-  headers: { Referer: "https://site/" },        // opcjonalnie, dla obrazków i pobierania
-  popular(page)        { /* → { entries:[{url,title,cover,author,summary}], hasNext:true } */ },
-  search(query, page)  { /* → jak wyżej */ },
-  details(url)         { /* → { title, cover, author, summary } (opcjonalne) */ },
-  chapters(url)        { /* → [{ url, name, date }]  od NAJSTARSZEGO do najnowszego */ },
-  pages(chapterUrl)    { /* manga → ["https://…/1.jpg", …] */ },
-  content(chapterUrl)  { /* nowela → string z HTML rozdziału */ }
-};
-```
-Funkcje pomocnicze dostępne we wtyczce:
-- `fetchText(url, headers?)` → Promise<string>, `fetchJSON(url, headers?)` → Promise<obiekt>
-- `selectAll(html, "css selector")` → `[{ text, html, inner, attrs:{href,src,data-src,…} }]`, `select(html, sel)` → pierwszy element lub `null`
-- `console.log(...)`
+**b) Wtyczki LNReader (nowele)** – ten sam format indeksu `plugins.min.json` (`id, name, site, lang, version, url, iconUrl`). Przycisk **Add LNReader repository (novels)** dodaje oficjalne repo (adres zbudowany według wzorca z dokumentacji LNReader: `…/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json`; jeśli się nie wczyta, wklej adres ręcznie). Można też dodać dowolny fork.
+Zgodność jest **częściowa**: Yomiko udostępnia wtyczkom `cheerio` (oparte na SwiftSoup), `fetchApi/fetchText`, `htmlparser2` (uproszczony), `dayjs` (uproszczony), `FilterTypes`, `NovelStatus`, `defaultCover`, `URL`, `URLSearchParams`, `FormData`, `setTimeout`, `atob/btoa`, prosty `storage`. Wtyczka, która używa czegoś spoza tej listy (np. `fetchFile`/pobieranie binarne, `proseMirrorToHtml`, ustawienia wtyczki), zgłosi błąd „Unsupported LNReader module…” albo nie zadziała. Wtyczki nie były testowane na prawdziwych stronach.
 
-Przykład scrapera HTML:
-```js
-var source = {
-  popular(page) {
-    return fetchText("https://example.com/list?page=" + page).then(function (html) {
-      return { entries: selectAll(html, ".item").map(function (el) {
-        var a = select(el.html, "a"), img = select(el.html, "img");
-        return { url: a.attrs.href, title: a.text, cover: img && img.attrs.src };
-      }), hasNext: true };
-    });
-  },
-  // search, details, chapters, pages/content analogicznie
-};
-```
-Pamiętaj: odpowiadasz sam za to, z jakich stron i w jakim zakresie korzystasz (prawa autorskie, regulaminy).
-
-## Struktura projektu
-`project.yml` (XcodeGen → generuje `.xcodeproj` w CI), `Yomiko/` (SwiftUI), `plugins/` (przykładowe repo), `.github/workflows/build.yml` (budowanie IPA).
-Zależność: SwiftSoup (parsowanie HTML dla `selectAll`). Minimalny iOS: 16.
-
-## 5. Tłumaczenie w aplikacji
-W czytniku: menu `…` → **Translate chapter** (wybór języka docelowego w tym samym menu; domyślnie polski).
-- **Nowele:** tłumaczone są akapity, można przełączać oryginał/tłumaczenie.
-- **Manga:** Vision (OCR) rozpoznaje tekst na stronach, linie są łączone w „dymki”, a tłumaczenie jest nakładane na białe pola. Jakość zależy od OCR (pionowy japoński tekst i kroje ręczne bywają rozpoznawane słabo).
-- Silnik: Apple Translation (na urządzeniu, darmowy, bez klucza API). **Wymaga iOS 18+**; przy pierwszym użyciu system może poprosić o pobranie pakietu językowego. Na starszym iOS opcja jest nieaktywna.
+## 5. Tłumacz
+Apple Translation (na urządzeniu, wymaga iOS 18+; przy pierwszym użyciu system może pobrać pakiet językowy). Język docelowy – w tym samym menu (domyślnie polski). Manga: Vision OCR łączy linie w „dymki”, tłumaczenie nakładane jest na białe pola; jakość zależy od OCR.
 
 ## 6. Rozszerzenia Mihon przez Suwayomi-Server
-Yomiko może używać serwera **Suwayomi** (uruchamia rozszerzenia Mihon, np. Keiyoushi) jako źródła mangi.
-1. Na serwerze Suwayomi dodaj repozytorium rozszerzeń (ustawienia rozszerzeń w WebUI; nazwa opcji zależy od wersji) i zainstaluj rozszerzenia. Adres repo wpisujesz **w Suwayomi, nie w Yomiko**. Jeśli Twoja wersja Suwayomi nie przyjmie `index.pb`, użyj `index.min.json` z tego samego repo.
-2. W Yomiko: **Extensions → Suwayomi server → Connect**, wpisz adres serwera (np. `http://192.168.1.10:4567`), opcjonalnie login i hasło (tylko basic auth; hasło trafia do Keychain).
-3. Zainstalowane na serwerze źródła pojawią się w zakładce **Browse**. Biblioteka, pobieranie, czytnik i tłumacz działają jak dla zwykłych źródeł. Po instalacji nowych rozszerzeń na serwerze: **Refresh sources** albo pociągnij listę w dół w Extensions.
-4. Telefon musi mieć dostęp do serwera (ta sama sieć albo VPN, np. Tailscale). Przy pierwszym połączeniu z siecią lokalną iOS zapyta o zgodę.
+1. Na serwerze Suwayomi dodaj repozytorium rozszerzeń i zainstaluj rozszerzenia (adres repo wpisujesz **w Suwayomi**). Jeśli Twoja wersja nie przyjmie `index.pb`, użyj `index.min.json` z tego samego repo.
+2. W Yomiko: **Extensions → Suwayomi server → Connect** (adres, np. `http://192.168.1.10:4567`; opcjonalnie login/hasło – tylko basic auth, hasło w Keychain).
+3. Źródła z serwera pojawiają się w Browse (pochodzenie „Suwayomi”). Po zmianach na serwerze: *Refresh sources*.
+4. **Filtry Suwayomi:** pobierane z serwera (`source { filters }`) i wysyłane w `fetchSourceManga`. Serwer stosuje filtry **tylko przy wyszukiwaniu**, więc zastosowanie filtrów uruchamia wyszukiwanie (z pustym zapytaniem, jeśli nic nie wpisano). Schemat zapytania o filtry wzorowany na publicznych klientach; jeśli Twoja wersja Suwayomi go nie przyjmie, ikona filtra się nie pojawi (reszta działa).
+5. Test serwera z komputera (przy logowaniu dodaj `-u login:hasło`):
+   ```bash
+   curl -s http://SERWER:4567/api/graphql -H 'Content-Type: application/json' \
+     -d '{"query":"{ sources { nodes { id displayName lang } } }"}'
+   ```
 
-Test serwera z komputera (wstaw swój adres; przy logowaniu dodaj `-u login:hasło`):
-```bash
-curl -s http://SERWER:4567/api/graphql -H 'Content-Type: application/json' \
-  -d '{"query":"{ sources { nodes { id displayName lang } } }"}'
-curl -s http://SERWER:4567/api/graphql -H 'Content-Type: application/json' \
-  -d '{"query":"mutation { fetchSourceManga(input:{source:\"ID_ZRODLA\", type:POPULAR, page:1}) { hasNextPage mangas { id title } } }"}'
+## 7. API natywnej wtyczki Yomiko (JavaScript)
+```js
+var source = {
+  headers: { Referer: "https://site/" },                 // opcjonalnie (obrazki, pobieranie)
+  filters: [                                             // opcjonalnie
+    { key:"sort", label:"Sort", type:"picker", options:[{label:"A",value:"a"}], value:"a" },
+    { key:"tags", label:"Tags", type:"checkbox", options:[…], value:[] },      // → tablica wartości
+    { key:"genre", label:"Genre", type:"xcheckbox", options:[…], value:{include:[],exclude:[]} },
+    { key:"adult", label:"Adult", type:"switch", value:false },                // typy: text|picker|checkbox|xcheckbox|switch
+    { key:"q", label:"Author", type:"text", value:"" }
+  ],
+  popular(page, filters)  { /* → { entries:[{url,title,cover,author,summary}], hasNext:true } */ },
+  search(query, page, filters) { /* jak wyżej */ },
+  details(url)            { /* → { title, cover, author, summary } (opcjonalne) */ },
+  chapters(url)           { /* → [{ url, name, date }] od NAJSTARSZEGO do najnowszego */ },
+  pages(chapterUrl)       { /* manga → ["https://…/1.jpg", …] */ },
+  content(chapterUrl)     { /* nowela → string z HTML rozdziału */ }
+};
 ```
-Obsługiwane tylko: brak logowania i basic auth. Tryby `ui_login`/`simple_login` wymagałyby osobnego logowania (do dopisania).
+Pomocnicze: `fetchText(url, headers?)`, `fetchJSON(url, headers?)`, `selectAll(html, "css")` → `[{text, html, inner, attrs}]`, `select(html, sel)`, `console.log`.
+
+## Struktura projektu
+`project.yml` (XcodeGen), `Yomiko/` (SwiftUI; `Assets.xcassets` z ikoną), `shim/lnshim.js` → `Yomiko/LNShim.swift` (po zmianie JS uruchom `python3 tools/gen_shim.py`), `plugins/` (przykładowe repo), `tools/make_altstore_source.py` + `altstore-source.template.json` (źródło AltStore), `.github/workflows/build.yml`.
+Zależność: SwiftSoup. Minimalny iOS: 16.

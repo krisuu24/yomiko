@@ -1,11 +1,12 @@
 import Foundation
 import Security
 
-/// Wspólny interfejs silnika źródła: wtyczka JS albo serwer Suwayomi.
+/// Wspólny interfejs silnika źródła: wtyczka JS (Yomiko / LNReader) albo serwer Suwayomi.
 protocol SourceEngine: AnyObject {
     var headers: [String: String] { get }
-    func popular(_ page: Int) async throws -> ListDTO
-    func search(_ q: String, _ page: Int) async throws -> ListDTO
+    func loadFilters() async throws -> [FilterDef]
+    func popular(_ page: Int, filters: [String: FilterValue]) async throws -> ListDTO
+    func search(_ q: String, _ page: Int, filters: [String: FilterValue]) async throws -> ListDTO
     func details(_ url: String) async throws -> EntryDTO
     func chapters(_ url: String) async throws -> [ChapterDTO]
     func pages(_ url: String) async throws -> [String]
@@ -129,19 +130,20 @@ final class SuwayomiEngine: SourceEngine {
         return base + (s.hasPrefix("/") ? s : "/" + s)
     }
 
-    private func lit(_ s: String) -> String {
-        guard let d = try? JSONEncoder().encode(s), let t = String(data: d, encoding: .utf8) else { return "\"\"" }
-        return t
-    }
+    private func lit(_ s: String) -> String { jsonString(s) }
 
-    private func gql<T: Decodable>(_ query: String, as: T.Type) async throws -> T {
+    // MARK: transport
+
+    private func send(_ query: String, variables: [String: Any]? = nil) async throws -> Data {
         guard let url = URL(string: base + "/api/graphql") else { throw AppError("Bad server URL") }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 120
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["query": query])
+        var body: [String: Any] = ["query": query]
+        if let v = variables { body["variables"] = v }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await URLSession.shared.data(for: req)
         if let http = resp as? HTTPURLResponse {
             if http.statusCode == 401 {
@@ -149,6 +151,11 @@ final class SuwayomiEngine: SourceEngine {
             }
             if http.statusCode >= 400 { throw AppError("Server returned HTTP \(http.statusCode)") }
         }
+        return data
+    }
+
+    private func gql<T: Decodable>(_ query: String, variables: [String: Any]? = nil, as: T.Type) async throws -> T {
+        let data = try await send(query, variables: variables)
         let decoded: GQLResponse<T>
         do { decoded = try JSONDecoder().decode(GQLResponse<T>.self, from: data) }
         catch { throw AppError("Unexpected response from the server (is this Suwayomi?).") }
@@ -157,26 +164,157 @@ final class SuwayomiEngine: SourceEngine {
         return d
     }
 
+    private func gqlJSON(_ query: String) async throws -> [String: Any] {
+        let data = try await send(query)
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw AppError("Unexpected response from the server (is this Suwayomi?).")
+        }
+        let d = obj["data"]
+        if d == nil || d is NSNull {
+            if let errs = obj["errors"] as? [[String: Any]], let m = errs.first?["message"] as? String {
+                throw AppError(m)
+            }
+            throw AppError("Empty response from the server.")
+        }
+        return (d as? [String: Any]) ?? [:]
+    }
+
     func sources() async throws -> [SMSource] {
         let d = try await gql("query { sources { nodes { id name lang displayName iconUrl } } }", as: SMSourcesData.self)
         return d.sources.nodes
     }
+
+    // MARK: listing
 
     private func mangaToDTO(_ m: SMManga) -> EntryDTO {
         EntryDTO(url: String(m.id), title: m.title, cover: absolute(m.thumbnailUrl),
                  author: m.author, summary: m.description)
     }
 
-    private func list(_ type: String, _ page: Int, _ query: String?) async throws -> ListDTO {
-        var input = "source:\(lit(sourceId)), type:\(type), page:\(page)"
-        if let q = query { input += ", query:\(lit(q))" }
-        let d = try await gql("mutation { fetchSourceManga(input:{\(input)}) { hasNextPage mangas { id title thumbnailUrl author description } } }",
+    private func list(_ type: String, _ page: Int, _ query: String?, filters: [String: FilterValue]) async throws -> ListDTO {
+        let changes = buildChanges(filters)
+        let d: SMListData
+        if !changes.isEmpty {
+            // Suwayomi stosuje filtry tylko przy wyszukiwaniu (SEARCH)
+            var input: [String: Any] = ["source": sourceId, "type": "SEARCH", "page": page, "filters": changes]
+            if let q = query, !q.isEmpty { input["query"] = q }
+            d = try await gql("mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id title thumbnailUrl author description } } }",
+                              variables: ["input": input], as: SMListData.self)
+        } else {
+            var input = "source:\(lit(sourceId)), type:\(type), page:\(page)"
+            if let q = query { input += ", query:\(lit(q))" }
+            d = try await gql("mutation { fetchSourceManga(input:{\(input)}) { hasNextPage mangas { id title thumbnailUrl author description } } }",
                               as: SMListData.self)
+        }
         return ListDTO(entries: d.fetchSourceManga.mangas.map(mangaToDTO), hasNext: d.fetchSourceManga.hasNextPage)
     }
 
-    func popular(_ page: Int) async throws -> ListDTO { try await list("POPULAR", page, nil) }
-    func search(_ q: String, _ page: Int) async throws -> ListDTO { try await list("SEARCH", page, q) }
+    func popular(_ page: Int, filters: [String: FilterValue]) async throws -> ListDTO {
+        try await list("POPULAR", page, nil, filters: filters)
+    }
+    func search(_ q: String, _ page: Int, filters: [String: FilterValue]) async throws -> ListDTO {
+        try await list("SEARCH", page, q, filters: filters)
+    }
+
+    // MARK: filters
+
+    private static let leafFields = "__typename ... on CheckBoxFilter { name } ... on TextFilter { name } ... on SelectFilter { name values } ... on TriStateFilter { name } ... on SortFilter { name values } ... on HeaderFilter { name } ... on SeparatorFilter { name }"
+
+    func loadFilters() async throws -> [FilterDef] {
+        let q = "query { source(id: \(lit(sourceId))) { filters { \(Self.leafFields) ... on GroupFilter { name filters { \(Self.leafFields) } } } } }"
+        let data = try await gqlJSON(q)
+        guard let src = data["source"] as? [String: Any],
+              let arr = src["filters"] as? [[String: Any]] else { return [] }
+        return defs(from: arr, groupPos: nil, groupName: nil)
+    }
+
+    /// Klucz = "<rodzaj>:<ścieżka>", np. "sel:p3" albo "tri:g10.16" (pozycje z listy filtrów serwera).
+    private func defs(from arr: [[String: Any]], groupPos: Int?, groupName: String?) -> [FilterDef] {
+        var out: [FilterDef] = []
+        for (i, f) in arr.enumerated() {
+            let t = f["__typename"] as? String ?? ""
+            let name = f["name"] as? String ?? ""
+            let path: String
+            if let gp = groupPos { path = "g\(gp).\(i)" } else { path = "p\(i)" }
+            let values = (f["values"] as? [String]) ?? []
+            let opts = values.enumerated().map { FilterOption(label: $0.element, value: String($0.offset)) }
+            switch t {
+            case "CheckBoxFilter":
+                out.append(FilterDef(key: "chk:\(path)", label: name, type: "switch", options: nil, value: .bool(false), group: groupName))
+            case "TextFilter":
+                out.append(FilterDef(key: "txt:\(path)", label: name, type: "text", options: nil, value: .string(""), group: groupName))
+            case "SelectFilter":
+                out.append(FilterDef(key: "sel:\(path)", label: name, type: "picker", options: opts, value: .string("0"), group: groupName))
+            case "TriStateFilter":
+                let tri = [FilterOption(label: "Any", value: "IGNORE"),
+                           FilterOption(label: "Include", value: "INCLUDE"),
+                           FilterOption(label: "Exclude", value: "EXCLUDE")]
+                out.append(FilterDef(key: "tri:\(path)", label: name, type: "picker", options: tri, value: .string("IGNORE"), group: groupName))
+            case "SortFilter":
+                out.append(FilterDef(key: "sort:\(path)", label: name, type: "picker", options: opts, value: .string("0"), group: groupName))
+                out.append(FilterDef(key: "asc:\(path)", label: "\(name): ascending", type: "switch", options: nil, value: .bool(false), group: groupName))
+            case "GroupFilter":
+                if groupPos == nil, let kids = f["filters"] as? [[String: Any]] {
+                    out.append(contentsOf: defs(from: kids, groupPos: i, groupName: name))
+                }
+            default:
+                break   // nagłówki i separatory
+            }
+        }
+        return out
+    }
+
+    private func buildChanges(_ f: [String: FilterValue]) -> [[String: Any]] {
+        var top: [[String: Any]] = []
+        var sortIdx: [String: Int] = [:]
+        var sortAsc: [String: Bool] = [:]
+
+        func target(_ path: String, _ change: [String: Any]) -> [String: Any]? {
+            if path.hasPrefix("p"), let pos = Int(path.dropFirst()) {
+                var c = change
+                c["position"] = pos
+                return c
+            }
+            if path.hasPrefix("g") {
+                let parts = path.dropFirst().split(separator: ".")
+                if parts.count == 2, let gp = Int(parts[0]), let cp = Int(parts[1]) {
+                    var inner = change
+                    inner["position"] = cp
+                    return ["position": gp, "groupChange": inner]
+                }
+            }
+            return nil
+        }
+
+        for (key, value) in f {
+            guard let colon = key.firstIndex(of: ":") else { continue }
+            let kind = String(key[..<colon])
+            let path = String(key[key.index(after: colon)...])
+            switch (kind, value) {
+            case ("chk", .flag(let b)):
+                if let c = target(path, ["checkBoxState": b]) { top.append(c) }
+            case ("txt", .text(let s)):
+                if let c = target(path, ["textState": s]) { top.append(c) }
+            case ("sel", .pick(let s)):
+                if let i = Int(s), let c = target(path, ["selectState": i]) { top.append(c) }
+            case ("tri", .pick(let s)):
+                if let c = target(path, ["triState": s]) { top.append(c) }
+            case ("sort", .pick(let s)):
+                sortIdx[path] = Int(s) ?? 0
+            case ("asc", .flag(let b)):
+                sortAsc[path] = b
+            default:
+                break
+            }
+        }
+        for path in Set(sortIdx.keys).union(sortAsc.keys) {
+            let state: [String: Any] = ["index": sortIdx[path] ?? 0, "ascending": sortAsc[path] ?? false]
+            if let c = target(path, ["sortState": state]) { top.append(c) }
+        }
+        return top
+    }
+
+    // MARK: details / chapters / pages
 
     func details(_ url: String) async throws -> EntryDTO {
         guard let id = Int(url) else { throw AppError("Bad manga id") }

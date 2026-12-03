@@ -2,13 +2,13 @@ import SwiftUI
 
 struct DetailView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var downloads: DownloadManager
     let entry: Entry
     let type: SourceType
     @State var info: Entry?
     @State var chapters: [Chapter] = []
     @State var loading = false
     @State var error: String?
-    @State var busy: Set<String> = []
 
     var current: Entry { info ?? entry }
     var item: LibraryItem? { store.item(entry.id) }
@@ -43,10 +43,15 @@ struct DetailView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
-                    Button("Download all") { Task { await downloadAll() } }
-                    Button("Mark all as read") {
-                        store.update(entry.id) { $0.read = Set($0.chapters.map { $0.url }) }
+                    Button { downloadAll() } label: {
+                        Label("Download all", systemImage: "arrow.down.circle")
                     }
+                    Button { downloadUnread() } label: {
+                        Label("Download unread", systemImage: "arrow.down.circle.dotted")
+                    }
+                    Divider()
+                    Button { markAll(true) } label: { Label("Mark all as read", systemImage: "eye") }
+                    Button { markAll(false) } label: { Label("Mark all as unread", systemImage: "eye.slash") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
@@ -59,29 +64,50 @@ struct DetailView: View {
         let ch = chapters[i]
         let isRead = item?.read.contains(ch.url) ?? false
         let isDl = item?.downloaded.contains(ch.url) ?? false
+        let job = downloads.job(entry.id, ch.url)
         NavigationLink {
             ReaderView(entry: current, type: type, chapters: chapters, index: i)
         } label: {
-            HStack {
-                VStack(alignment: .leading) {
-                    Text(ch.name).foregroundColor(isRead ? .secondary : .primary)
-                    if let d = ch.date, !d.isEmpty { Text(d).font(.caption2).foregroundColor(.secondary) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(ch.name).foregroundColor(isRead ? .secondary : .primary)
+                        if let d = ch.date, !d.isEmpty { Text(d).font(.caption2).foregroundColor(.secondary) }
+                    }
+                    Spacer()
+                    if isDl {
+                        Image(systemName: "arrow.down.circle.fill").foregroundColor(.green)
+                    } else if job != nil {
+                        Image(systemName: "arrow.down.circle").foregroundColor(.blue)
+                    }
                 }
-                Spacer()
-                if busy.contains(ch.url) { ProgressView() }
-                else if isDl { Image(systemName: "arrow.down.circle.fill").foregroundColor(.green) }
+                if let j = job {
+                    if j.state == .running && j.total > 0 { ProgressView(value: j.fraction) }
+                    Text(j.statusText).font(.caption2).foregroundColor(.secondary)
+                }
             }
         }
-        .swipeActions {
+        .swipeActions(edge: .trailing) {
             if isDl {
                 Button(role: .destructive) { store.deleteDownload(current, ch) } label: {
                     Label("Delete", systemImage: "trash")
                 }
+            } else if let j = job {
+                Button(role: .destructive) { downloads.cancel(j.id) } label: {
+                    Label("Cancel", systemImage: "xmark")
+                }
             } else {
-                Button { Task { await download(ch) } } label: {
+                Button { enqueue(ch) } label: {
                     Label("Download", systemImage: "arrow.down.circle")
                 }.tint(.blue)
             }
+        }
+        .swipeActions(edge: .leading) {
+            Button {
+                store.setRead(entry.id, urls: [ch.url], read: !isRead)
+            } label: {
+                Label(isRead ? "Unread" : "Read", systemImage: isRead ? "eye.slash" : "eye")
+            }.tint(.orange)
         }
     }
 
@@ -108,17 +134,21 @@ struct DetailView: View {
         }
     }
 
-    func download(_ ch: Chapter) async {
-        if item == nil { store.toggleLibrary(current, type: type, chapters: chapters) }
-        busy.insert(ch.url)
-        defer { busy.remove(ch.url) }
-        do { try await store.download(entry: current, type: type, chapter: ch) }
-        catch { store.message = "Download failed: \(error.localizedDescription)" }
+    func enqueue(_ ch: Chapter) {
+        downloads.enqueue(entry: current, type: type, chapter: ch, chapters: chapters, store: store)
     }
 
-    func downloadAll() async {
-        for ch in chapters where !(item?.downloaded.contains(ch.url) ?? false) {
-            await download(ch)
-        }
+    func downloadAll() {
+        for ch in chapters { enqueue(ch) }
+    }
+
+    func downloadUnread() {
+        let read = item?.read ?? []
+        for ch in chapters where !read.contains(ch.url) { enqueue(ch) }
+    }
+
+    func markAll(_ read: Bool) {
+        if item == nil { store.toggleLibrary(current, type: type, chapters: chapters) }
+        store.setRead(entry.id, urls: chapters.map { $0.url }, read: read)
     }
 }

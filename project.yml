@@ -22,11 +22,13 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
         OTHER_LDFLAGS: "-weak_framework Translation"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Yomiko/Info.plist
       properties:
         CFBundleDisplayName: Yomiko
         UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true
         NSLocalNetworkUsageDescription: "Connect to your Suwayomi server on the local network."
         LSSupportsOpeningDocumentsInPlace: true

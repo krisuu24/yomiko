@@ -7,6 +7,8 @@ struct AvailableGroup: Identifiable {
     var id: String { repo.url }
 }
 
+let lnreaderRepoURL = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
+
 struct ExtensionsView: View {
     @EnvironmentObject var store: Store
     @State var groups: [AvailableGroup] = []
@@ -14,6 +16,7 @@ struct ExtensionsView: View {
     @State var newURL = ""
     @State var busy: Set<String> = []
     @State var showSuwayomi = false
+    @State var query = ""
 
     var body: some View {
         NavigationStack {
@@ -32,6 +35,7 @@ struct ExtensionsView: View {
                         Button("Connect to Suwayomi server") { showSuwayomi = true }
                     }
                 }
+
                 Section("Repositories") {
                     ForEach(store.repos) { r in
                         VStack(alignment: .leading) {
@@ -41,15 +45,37 @@ struct ExtensionsView: View {
                     }
                     .onDelete { store.repos.remove(atOffsets: $0) }
                     Button("Add repository") { showAdd = true }
+                    Button("Add LNReader repository (novels)") {
+                        Task { await add(lnreaderRepoURL) }
+                    }
                 }
-                ForEach(groups) { g in
-                    Section(g.repo.name) {
-                        if let e = g.error { Text(e).foregroundColor(.red).font(.footnote) }
-                        ForEach(g.sources) { s in row(s, g.repo) }
+
+                if !groups.isEmpty {
+                    Section("Available extensions") {
+                        ForEach(groups) { g in
+                            DisclosureGroup {
+                                if let e = g.error { Text(e).foregroundColor(.red).font(.footnote) }
+                                if query.isEmpty {
+                                    ForEach(langs(of: g), id: \.self) { l in
+                                        let inLang = g.sources.filter { langName($0.lang) == l }
+                                        DisclosureGroup {
+                                            ForEach(inLang) { s in row(s, g.repo) }
+                                        } label: {
+                                            Text("\(l) (\(inLang.count))")
+                                        }
+                                    }
+                                } else {
+                                    ForEach(filtered(g)) { s in row(s, g.repo) }
+                                }
+                            } label: {
+                                Text("\(g.repo.name) (\(g.sources.count))")
+                            }
+                        }
                     }
                 }
             }
             .navigationTitle("Extensions")
+            .searchable(text: $query, prompt: "Search extensions")
             .sheet(isPresented: $showSuwayomi) {
                 SuwayomiConnectView().environmentObject(store)
             }
@@ -60,20 +86,33 @@ struct ExtensionsView: View {
                 TextField("https://.../index.json", text: $newURL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Button("Add") { Task { await add() } }
+                Button("Add") { Task { await add(newURL); newURL = "" } }
                 Button("Cancel", role: .cancel) { newURL = "" }
             }
         }
+    }
+
+    func langs(of g: AvailableGroup) -> [String] {
+        Array(Set(g.sources.map { langName($0.lang) })).sorted()
+    }
+
+    func filtered(_ g: AvailableGroup) -> [RemoteSource] {
+        g.sources.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    func inferredType(_ s: RemoteSource, _ repo: Repo) -> SourceType {
+        if let t = s.type { return t }
+        return repo.url.lowercased().contains("lnreader") ? .novel : .manga
     }
 
     @ViewBuilder
     func row(_ s: RemoteSource, _ r: Repo) -> some View {
         let inst = store.installed.first { $0.id == s.id }
         HStack {
-            RemoteImage(url: s.iconUrl, mode: .fit).frame(width: 36, height: 36).cornerRadius(8)
+            RemoteImage(url: absoluteIcon(s.iconUrl, r), mode: .fit).frame(width: 36, height: 36).cornerRadius(8)
             VStack(alignment: .leading) {
                 Text(s.name)
-                Text("\(s.lang ?? "") · \((s.type ?? .manga).rawValue) · v\(s.version)")
+                Text("\(inferredType(s, r).rawValue) · v\(s.version)")
                     .font(.caption).foregroundColor(.secondary)
             }
             Spacer()
@@ -91,6 +130,12 @@ struct ExtensionsView: View {
         }
     }
 
+    func absoluteIcon(_ s: String?, _ r: Repo) -> String? {
+        guard let s = s, !s.isEmpty else { return nil }
+        guard let base = URL(string: r.url) else { return s }
+        return URL(string: s, relativeTo: base)?.absoluteURL.absoluteString ?? s
+    }
+
     func refresh() async {
         if store.suwayomi != nil { try? await store.refreshSuwayomi() }
         var out: [AvailableGroup] = []
@@ -105,16 +150,19 @@ struct ExtensionsView: View {
         groups = out
     }
 
-    func add() async {
-        let u = newURL
-        newURL = ""
-        do { try await store.addRepo(u) } catch { store.message = error.localizedDescription }
+    func add(_ url: String) async {
+        do {
+            try await store.addRepo(url)
+            store.message = "Repository added."
+        } catch {
+            store.message = error.localizedDescription
+        }
     }
 
     func install(_ s: RemoteSource, _ r: Repo) async {
         busy.insert(s.id)
         defer { busy.remove(s.id) }
-        do { try await store.install(s, indexURL: r.url) }
+        do { try await store.install(s, indexURL: r.url, repoName: r.name) }
         catch { store.message = "Install failed: \(error.localizedDescription)" }
     }
 }

@@ -75,17 +75,24 @@ final class Store: ObservableObject {
         }
     }
 
-    func install(_ r: RemoteSource, indexURL: String) async throws {
+    func install(_ r: RemoteSource, indexURL: String, repoName: String) async throws {
         guard let base = URL(string: indexURL),
               let u = URL(string: r.url, relativeTo: base)?.absoluteURL else { throw AppError("Bad source URL") }
         let (data, _) = try await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData))
         guard let code = String(data: data, encoding: .utf8) else { throw AppError("Source file is not valid text") }
         try code.write(to: fileURL(r.id), atomically: true, encoding: .utf8)
         engines[r.id] = nil
+        let isLN = code.contains("popularNovels")   // wtyczka w formacie LNReader
         let inst = InstalledSource(id: r.id, name: r.name, lang: r.lang, version: r.version,
-                                   type: r.type ?? .manga, iconUrl: r.iconUrl, site: r.site)
+                                   type: isLN ? .novel : (r.type ?? .manga),
+                                   iconUrl: absoluteIcon(r.iconUrl, base: base), site: r.site, origin: repoName)
         installed.removeAll { $0.id == r.id }
         installed.append(inst)
+    }
+
+    private func absoluteIcon(_ s: String?, base: URL) -> String? {
+        guard let s = s, !s.isEmpty else { return nil }
+        return URL(string: s, relativeTo: base)?.absoluteURL.absoluteString ?? s
     }
 
     func uninstall(_ id: String) {
@@ -151,7 +158,8 @@ final class Store: ObservableObject {
         let items = list.compactMap { s -> InstalledSource? in
             guard let id = s.id.value else { return nil }
             return InstalledSource(id: "suwayomi:" + id, name: s.displayName ?? s.name, lang: s.lang,
-                                   version: "server", type: .manga, iconUrl: eng.absolute(s.iconUrl), site: nil)
+                                   version: "server", type: .manga, iconUrl: eng.absolute(s.iconUrl), site: nil,
+                                   origin: "Suwayomi")
         }
         installed.removeAll { $0.id.hasPrefix("suwayomi:") }
         installed.append(contentsOf: items)
@@ -165,6 +173,19 @@ final class Store: ObservableObject {
             library.remove(at: i)
         } else {
             library.append(LibraryItem(entry: e, type: type, chapters: chapters, read: [], downloaded: []))
+        }
+    }
+
+    func setRead(_ id: String, urls: [String], read: Bool) {
+        update(id) { if read { $0.read.formUnion(urls) } else { $0.read.subtract(urls) } }
+    }
+
+    /// Oznacza wszystkie rozdziały wszystkich tytułów w bibliotece jako przeczytane / nieprzeczytane.
+    func setAllRead(_ read: Bool) {
+        library = library.map { item in
+            var it = item
+            it.read = read ? Set(it.chapters.map { $0.url }) : []
+            return it
         }
     }
 
@@ -183,27 +204,6 @@ final class Store: ObservableObject {
 
     func isDownloaded(_ e: Entry, _ c: Chapter) -> Bool {
         item(e.id)?.downloaded.contains(c.url) ?? false
-    }
-
-    func download(entry: Entry, type: SourceType, chapter: Chapter) async throws {
-        let eng = try engine(for: entry.sourceId)
-        let dir = chapterDir(entry, chapter)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if type == .manga {
-            let pages = try await eng.pages(chapter.url)
-            for (i, p) in pages.enumerated() {
-                guard let u = URL(string: p) else { continue }
-                var req = URLRequest(url: u)
-                req.setValue(defaultUserAgent, forHTTPHeaderField: "User-Agent")
-                for (k, v) in eng.headers { req.setValue(v, forHTTPHeaderField: k) }
-                let (data, _) = try await URLSession.shared.data(for: req)
-                try data.write(to: dir.appendingPathComponent(String(format: "%04d.img", i)))
-            }
-        } else {
-            let html = try await eng.content(chapter.url)
-            try html.write(to: dir.appendingPathComponent("content.html"), atomically: true, encoding: .utf8)
-        }
-        update(entry.id) { $0.downloaded.insert(chapter.url) }
     }
 
     func localPages(_ e: Entry, _ c: Chapter) -> [URL] {

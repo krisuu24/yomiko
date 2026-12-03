@@ -2,11 +2,15 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var downloads: DownloadManager
 
     var body: some View {
         TabView {
             LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }
             BrowseView().tabItem { Label("Browse", systemImage: "globe") }
+            GlobalSearchView().tabItem { Label("Search", systemImage: "magnifyingglass") }
+            DownloadsView().tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
+                .badge(downloads.jobs.count)
             ExtensionsView().tabItem { Label("Extensions", systemImage: "puzzlepiece.extension") }
         }
         .alert("Yomiko", isPresented: Binding(get: { store.message != nil },
@@ -18,8 +22,11 @@ struct RootView: View {
     }
 }
 
+// MARK: - Library
+
 struct LibraryView: View {
     @EnvironmentObject var store: Store
+    @State var askUnread = false
     let columns = [GridItem(.adaptive(minimum: 105), spacing: 10)]
 
     var body: some View {
@@ -40,6 +47,12 @@ struct LibraryView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
+                            Button {
+                                store.setRead(it.id, urls: it.chapters.map { $0.url }, read: true)
+                            } label: { Label("Mark all read", systemImage: "eye") }
+                            Button {
+                                store.setRead(it.id, urls: it.chapters.map { $0.url }, read: false)
+                            } label: { Label("Mark all unread", systemImage: "eye.slash") }
                             Button(role: .destructive) {
                                 store.toggleLibrary(it.entry, type: it.type, chapters: it.chapters)
                             } label: { Label("Remove from library", systemImage: "trash") }
@@ -49,12 +62,36 @@ struct LibraryView: View {
                 .padding()
             }
             .navigationTitle("Library")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button { store.setAllRead(true) } label: {
+                            Label("Mark everything as read", systemImage: "eye")
+                        }
+                        Button(role: .destructive) { askUnread = true } label: {
+                            Label("Mark everything as unread", systemImage: "eye.slash")
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            }
+            .confirmationDialog("Mark every chapter of every title in your library as unread?",
+                                isPresented: $askUnread, titleVisibility: .visible) {
+                Button("Mark everything as unread", role: .destructive) { store.setAllRead(false) }
+                Button("Cancel", role: .cancel) {}
+            }
         }
     }
 }
 
+// MARK: - Browse (grouped: type > origin > language)
+
 struct BrowseView: View {
     @EnvironmentObject var store: Store
+    @State var query = ""
+
+    var filtered: [InstalledSource] {
+        query.isEmpty ? store.installed : store.installed.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -64,27 +101,77 @@ struct BrowseView: View {
                         .foregroundColor(.secondary)
                 }
                 ForEach(SourceType.allCases, id: \.self) { t in
-                    let items = store.installed.filter { $0.type == t }
+                    let items = filtered.filter { $0.type == t }
                     if !items.isEmpty {
                         Section(t == .manga ? "Manga" : "Novels") {
-                            ForEach(items) { s in
-                                NavigationLink(destination: SourceBrowseView(source: s)) {
-                                    HStack {
-                                        RemoteImage(url: s.iconUrl, headers: store.headers(for: s.id), mode: .fit)
-                                            .frame(width: 32, height: 32).cornerRadius(6)
-                                        VStack(alignment: .leading) {
-                                            Text(s.name)
-                                            Text((s.lang ?? "") + " · v" + s.version)
-                                                .font(.caption).foregroundColor(.secondary)
-                                        }
-                                    }
-                                }
+                            if query.isEmpty {
+                                SourceGroups(items: items)
+                            } else {
+                                ForEach(items) { s in SourceRow(source: s) }
                             }
                         }
                     }
                 }
             }
             .navigationTitle("Browse")
+            .searchable(text: $query, prompt: "Filter sources")
+        }
+    }
+}
+
+struct SourceRow: View {
+    @EnvironmentObject var store: Store
+    let source: InstalledSource
+
+    var body: some View {
+        NavigationLink(destination: SourceBrowseView(source: source)) {
+            HStack {
+                RemoteImage(url: source.iconUrl, headers: store.headers(for: source.id), mode: .fit)
+                    .frame(width: 32, height: 32).cornerRadius(6)
+                VStack(alignment: .leading) {
+                    Text(source.name)
+                    Text(langName(source.lang) + (source.origin.map { " · " + $0 } ?? ""))
+                        .font(.caption).foregroundColor(.secondary)
+                }
+            }
+        }
+    }
+}
+
+struct SourceGroups: View {
+    let items: [InstalledSource]
+
+    var origins: [String] { Array(Set(items.map { $0.origin ?? "Other" })).sorted() }
+
+    var body: some View {
+        ForEach(origins, id: \.self) { o in
+            let inOrigin = items.filter { ($0.origin ?? "Other") == o }
+            if origins.count == 1 {
+                LangGroups(items: inOrigin)
+            } else {
+                DisclosureGroup {
+                    LangGroups(items: inOrigin)
+                } label: {
+                    Text("\(o) (\(inOrigin.count))")
+                }
+            }
+        }
+    }
+}
+
+struct LangGroups: View {
+    let items: [InstalledSource]
+
+    var langs: [String] { Array(Set(items.map { langName($0.lang) })).sorted() }
+
+    var body: some View {
+        ForEach(langs, id: \.self) { l in
+            let inLang = items.filter { langName($0.lang) == l }.sorted { $0.name < $1.name }
+            DisclosureGroup {
+                ForEach(inLang) { s in SourceRow(source: s) }
+            } label: {
+                Text("\(l) (\(inLang.count))")
+            }
         }
     }
 }

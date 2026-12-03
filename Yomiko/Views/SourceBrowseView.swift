@@ -11,7 +11,17 @@ struct SourceBrowseView: View {
     @State var submitted = ""
     @State var error: String?
     @State var gen = 0
+    @State var defs: [FilterDef] = []
+    @State var filters: [String: FilterValue] = [:]
+    @State var showFilters = false
     let columns = [GridItem(.adaptive(minimum: 105), spacing: 10)]
+
+    var activeFilters: Int {
+        defs.filter { d in
+            if let v = filters[d.key] { return v != d.initial() }
+            return false
+        }.count
+    }
 
     var body: some View {
         ScrollView {
@@ -39,7 +49,26 @@ struct SourceBrowseView: View {
         .onChange(of: query) { q in
             if q.isEmpty && !submitted.isEmpty { submitted = ""; Task { await reload() } }
         }
-        .task { if entries.isEmpty { await reload() } }
+        .toolbar {
+            if !defs.isEmpty {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showFilters = true } label: {
+                        Image(systemName: activeFilters > 0
+                              ? "line.3.horizontal.decrease.circle.fill"
+                              : "line.3.horizontal.decrease.circle")
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showFilters) {
+            FilterSheet(defs: defs, values: $filters) { Task { await reload() } }
+        }
+        .task {
+            if let eng = try? store.engine(for: source.id) {
+                defs = (try? await eng.loadFilters()) ?? []
+            }
+            if entries.isEmpty { await reload() }
+        }
     }
 
     func reload() async {
@@ -56,8 +85,8 @@ struct SourceBrowseView: View {
         do {
             let eng = try store.engine(for: source.id)
             let res: ListDTO
-            if submitted.isEmpty { res = try await eng.popular(p) }
-            else { res = try await eng.search(submitted, p) }
+            if submitted.isEmpty { res = try await eng.popular(p, filters: filters) }
+            else { res = try await eng.search(submitted, p, filters: filters) }
             guard g == gen else { return }
             let known = Set(entries.map { $0.id })
             let new = res.entries.map {

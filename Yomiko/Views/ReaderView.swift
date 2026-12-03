@@ -18,6 +18,13 @@ struct ReaderView: View {
     @State var headers: [String: String] = [:]
     @AppStorage("novelFontSize") var fontSize = 18.0
 
+    // ukrywanie menu (manga): dotknięcie przełącza, przewijanie chowa
+    @State var barsHidden = false
+
+    // zoom
+    @State var zoom: CGFloat = 1
+    @GestureState var pinch: CGFloat = 1
+
     // tłumaczenie
     @AppStorage("targetLang") var targetLang = "pl"
     @State var translated: [String]? = nil
@@ -47,6 +54,7 @@ struct ReaderView: View {
         if showTranslated, let t = translated { return t }
         return paragraphs
     }
+    var zoomNow: CGFloat { min(4, max(1, zoom * pinch)) }
 
     var body: some View {
         Group {
@@ -56,28 +64,9 @@ struct ReaderView: View {
                     Button("Retry") { Task { await load() } }
                 }.padding()
             } else if type == .manga {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(pages) { p in
-                            RemoteImage(url: p.url, headers: headers, mode: .fit)
-                                .overlay(translationOverlay(p.id))
-                        }
-                        nextButton
-                    }
-                }
-                .id(index)
+                mangaView
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        let list = shownParagraphs
-                        ForEach(list.indices, id: \.self) { i in
-                            Text(list[i]).font(.system(size: fontSize))
-                        }
-                        nextButton
-                    }
-                    .padding()
-                }
-                .id(index)
+                novelView
             }
         }
         .overlay {
@@ -93,14 +82,22 @@ struct ReaderView: View {
         }
         .navigationTitle(chapter.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(type == .manga && barsHidden ? .hidden : .visible, for: .navigationBar)
+        .toolbar(type == .manga ? .hidden : .visible, for: .tabBar)
+        .statusBarHidden(type == .manga && barsHidden)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
                     if type == .novel {
                         Button("Larger text") { fontSize = min(fontSize + 2, 36) }
                         Button("Smaller text") { fontSize = max(fontSize - 2, 12) }
+                    } else {
+                        Button { zoom = min(4, zoom + 0.5) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }
+                        Button { zoom = max(1, zoom - 0.5) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }
+                        Button { zoom = 1 } label: { Label("Reset zoom", systemImage: "arrow.up.left.and.down.right.magnifyingglass") }
                     }
                     if #available(iOS 18.0, *) {
+                        Divider()
                         Button { startTranslate() } label: {
                             Label("Translate chapter", systemImage: "globe")
                         }
@@ -122,6 +119,63 @@ struct ReaderView: View {
         .translator(texts: tTexts, target: targetLang, nonce: tNonce,
                     onDone: { finishTranslate($0) },
                     onError: { failTranslate($0) })
+    }
+
+    // MARK: manga (pinch / double-tap zoom, scroll in both axes)
+
+    var mangaView: some View {
+        GeometryReader { geo in
+            ScrollView([.vertical, .horizontal], showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(pages) { p in
+                        RemoteImage(url: p.url, headers: headers, mode: .fit)
+                            .frame(width: geo.size.width * zoomNow)
+                            .overlay(translationOverlay(p.id))
+                    }
+                    nextButton.frame(width: geo.size.width)
+                }
+                .frame(width: geo.size.width * zoomNow)
+            }
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .updating($pinch) { value, state, _ in state = value }
+                    .onEnded { value in zoom = min(4, max(1, zoom * value)) }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { _ in
+                        if !barsHidden { withAnimation { barsHidden = true } }
+                    }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation { zoom = zoom > 1.05 ? 1 : 2 }
+            }
+            .onTapGesture {
+                withAnimation { barsHidden.toggle() }
+            }
+            .id(index)
+        }
+        .ignoresSafeArea(edges: [.top, .bottom])   // bez przeskoku treści przy chowaniu menu
+    }
+
+    // MARK: novel
+
+    var novelView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                let list = shownParagraphs
+                ForEach(list.indices, id: \.self) { i in
+                    Text(list[i]).font(.system(size: fontSize))
+                }
+                nextButton
+            }
+            .padding()
+        }
+        .simultaneousGesture(
+            MagnificationGesture()
+                .onEnded { value in fontSize = min(36, max(12, fontSize * Double(value))) }
+        )
+        .id(index)
     }
 
     @ViewBuilder
@@ -226,6 +280,8 @@ struct ReaderView: View {
         paragraphs = []
         translated = nil
         boxes = [:]
+        zoom = 1
+        barsHidden = false
         defer { loading = false }
         do {
             let eng = try? store.engine(for: entry.sourceId)
