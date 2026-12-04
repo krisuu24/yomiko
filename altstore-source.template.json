@@ -9,7 +9,7 @@
   "apps": [
     {
       "name": "Yomiko",
-      "bundleIdentifier": "com.example.yomiko",
+      "bundleIdentifier": "com.krisuu24.yomiko",
       "developerName": "Krisuu24",
       "subtitle": "Manga & novel reader",
       "localizedDescription": "Manga and novel reader with installable sources, repositories, Suwayomi support, offline downloads and built-in translation.",
