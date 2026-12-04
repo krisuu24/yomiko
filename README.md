@@ -1,93 +1,99 @@
-# Yomiko – czytnik manga i nowel na iOS
+<p align="center">
+  <img src="icon.png" width="128" alt="Yomiko logo"><br>
+  <b>Yomiko</b> – manga &amp; novel reader for iOS<br>
+  <sub>Created by <b>Krisuu24</b></sub>
+</p>
 
-Biblioteka, wyszukiwanie we wszystkich źródłach naraz, kolejka pobierania z paskiem i prędkością, czytnik z zoomem, tłumacz, repozytoria źródeł (JS), wtyczki LNReader i serwer Suwayomi (rozszerzenia Mihon). Motyw aplikacji jest zawsze ciemny.
+Yomiko is an iOS reader in the spirit of Mihon and LNReader: add repositories of sources, search all of them at once, download chapters for offline reading, read manga with a smooth reader and translate on the fly. Mihon extensions are supported through your own [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) server.
 
-## Ważne: ograniczenia
-- Rozszerzenia Mihon/Tachiyomi to kod na Androida i **nie uruchomią się na iOS**. Do tego służy serwer **Suwayomi** (patrz sekcja 6).
-- Kod **nie był kompilowany** (brak Xcode w środowisku, w którym powstał). Pierwszy build na GitHub Actions może wymagać poprawek – log błędów z kroku *Build* wklej do czatu. Przetestowane zostały tylko: warstwa JS zgodności z LNReader (w Node, z atrapami natywnych funkcji) i generator źródła AltStore.
+See [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/MAKING_REPOS.md](docs/MAKING_REPOS.md) to build your own source repository, and [README.pl.md](README.pl.md) for a Polish summary.
 
-## 1. Build IPA (bez Maca) i wydania
-1. Repozytorium na GitHubie (publiczne = darmowe minuty macOS). Rozpakuj paczkę na zawartość repo (razem z `.github/`, `tools/`, `shim/`), potem:
+## Features
+
+- **Library** with search, unread counters, **NEW** markers for freshly added chapters, *Check for updates*, *Continue reading*, mark read / unread (per chapter, per title, everything).
+- **Browse** sources grouped by type → origin → language, **favourites** (★) on top, **pinned languages** (English by default) listed first.
+- **Global search** across every installed source: pinned languages run immediately, other languages start when you expand them, failed sources are collected at the bottom with their error text.
+- **Reader** (manga / manhwa): continuous scroll *or* tap left/right to jump to the next image, pinch / double-tap zoom, page counter, saved position (page + place on the page) per chapter, menu hides while you scroll, pages load with automatic retries and without layout jumps.
+- **Downloads** with progress bar, page count and speed, automatic retries, list of downloaded titles with their size on disk.
+- **Sources**: Yomiko JS plugins, **LNReader plugins** (partial compatibility) and **Suwayomi** (Mihon extensions) incl. source filters.
+- **Translator** (iOS 18+): novels paragraph by paragraph, manga via on-device OCR.
+- **Backup**: export / import in Yomiko's own `.yomiko` format, import of **Mihon** backups (`.tachibk`).
+- **Logs**: every server / source / download error is recorded with technical details; one tap shares a diagnostic report.
+- Chapter badges on covers: `CH n` and a lock icon when a title has locked chapters (shown for library titles and for titles you have opened).
+
+## Download and install (AltStore)
+
+> Yomiko is not on the App Store. You install it by sideloading. A free Apple ID works; the signature lasts **7 days** and AltStore refreshes it automatically while AltServer is running on your computer (same Wi-Fi). A free account allows 3 sideloaded apps.
+
+1. **Install AltServer** on your computer from <https://altstore.io>.
+   - Windows: install **iTunes** and **iCloud** from apple.com (not the Microsoft Store versions) first.
+   - Connect the iPhone by USB, trust the computer, enable *Sync over Wi-Fi* in iTunes / Finder.
+2. **Install AltStore on the iPhone**: AltServer icon → *Install AltStore* → your iPhone → Apple ID.
+3. On the iPhone enable **Developer Mode** (*Settings → Privacy & Security → Developer Mode*, restarts the phone) and trust your Apple ID (*Settings → General → VPN & Device Management*).
+4. **Add the Yomiko source** in AltStore: *Browse → Sources → “+”* and paste
+
    ```
-   git rm -f altstore-source.json      # stary plik, zastąpiony szablonem
-   git add -A && git commit -m "update" && git push
-   ```
-   Musi to być gałąź `main`.
-2. **Actions → Build IPA**. Każdy build tworzy **nowe wydanie** `v1.0.N` z plikiem `Yomiko-1.0.N.ipa`. Stare wydania nigdy nie są nadpisywane ani usuwane, więc wszystkie wersje zostają dostępne w **Releases**. (Stare wydanie `latest` z poprzedniej wersji workflow możesz usunąć ręcznie.)
-3. Workflow ma uprawnienia zapisu (`contents: write`). Jeśli krok wydania zgłasza brak uprawnień: **Settings → Actions → General → Workflow permissions → Read and write**.
-
-## 2. Instalacja na iPhonie (AltStore)
-Szczegóły AltServer/AltStore (Windows/macOS, Tryb programisty, „Sync over Wi‑Fi”, ważność podpisu 7 dni) – jak w poprzedniej instrukcji. Skrót: AltStore → **My Apps → „+”** → wybierz pobrany `Yomiko-1.0.N.ipa`.
-
-### Źródło AltStore z listą wszystkich wersji
-Po pierwszym udanym buildzie workflow tworzy gałąź **`altstore`** z plikiem `altstore-source.json` (autor: **Krisuu24**, ikona = logo Yomiko) i listą wszystkich wydań. W AltStore: **Browse → Sources → „+”** i wklej:
-```
-https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json
-```
-(`USER/REPO` = Twoje repozytorium). W AltStore możesz wtedy wybrać dowolną starszą wersję z listy *Versions*. Aktualizuje się samo przy każdym buildzie.
-
-## 3. Funkcje
-- **Search** (zakładka): jedno zapytanie do wszystkich zainstalowanych źródeł (5 naraz), wyniki pogrupowane według źródła; filtr Wszystko / Manga / Nowele.
-- **Downloads** (zakładka): kolejka z paskiem postępu, liczbą stron, rozmiarem i **prędkością**; przesunięcie w lewo = anuluj / ponów. Postęp widać też przy rozdziale w widoku tytułu. Plakietka z liczbą zadań na ikonie.
-- **Przeczytane / nieprzeczytane:** przesunięcie rozdziału w prawo, menu `…` tytułu (*Mark all as read/unread*), długie przytrzymanie okładki w bibliotece, menu `…` biblioteki (*Mark everything as unread*, z potwierdzeniem).
-- **Porządek w źródłach:** Browse = typ → pochodzenie (repo / Suwayomi) → język, zwijane listy + pole filtra. Extensions = repozytorium → język, z wyszukiwarką.
-- **Zoom:** manga – szczypanie i podwójne dotknięcie (1×–4×, przewijanie w obu osiach), też z menu `…`; nowele – szczypanie zmienia rozmiar tekstu.
-- **Czytnik mangi:** pasek menu i zakładki chowają się przy przewijaniu; pojedyncze dotknięcie pokazuje/chowa je ponownie (podwójne = zoom).
-- **Continue reading:** przycisk na górze strony tytułu (*Start reading* / *Continue reading* / *Read again*) otwiera rozdział po ostatnio przeczytanym.
-- **Nowe rozdziały (NEW):** po wejściu w tytuł z biblioteki nowo dodane rozdziały dostają zielony znacznik NEW (znika po przeczytaniu); okładka w bibliotece też ma NEW. *Check for updates* w menu biblioteki albo pociągnięcie biblioteki w dół sprawdza wszystkie tytuły naraz.
-- **Biblioteka:** wyszukiwarka po tytule i autorze. Usunięcie tytułu z biblioteki kasuje też jego pobrane pliki.
-- **Downloads:** oprócz kolejki sekcja *Downloaded* – lista tytułów z liczbą rozdziałów i rozmiarem na dysku, łączny rozmiar, przesunięcie w lewo = usuń pobrane pliki tytułu.
-- **Wyszukiwarka** w Library/Browse chowa się po wejściu w tytuł lub źródło.
-- **Filtry źródeł:** ikona filtra w widoku źródła (jeśli źródło je udostępnia).
-- **Tłumacz** (iOS 18+): menu `…` w czytniku → *Translate chapter* (nowele: akapity; manga: OCR + nakładka).
-- Ikona aplikacji i motyw ciemny.
-
-## 4. Repozytoria i źródła
-Dodajesz w **Extensions → Add repository** (lub link `yomiko://add-repo?url=…`). Obsługiwane są dwa rodzaje wtyczek, wykrywane automatycznie po kodzie:
-
-**a) Natywne wtyczki Yomiko** (JS, `var source = {...}`, patrz sekcja 7), indeks:
-```json
-[{ "id":"mangadex", "name":"MangaDex", "lang":"en", "version":"1", "type":"manga", "url":"mangadex.js", "iconUrl":"https://…" }]
-```
-
-**b) Wtyczki LNReader (nowele)** – ten sam format indeksu `plugins.min.json` (`id, name, site, lang, version, url, iconUrl`). Przycisk **Add LNReader repository (novels)** dodaje oficjalne repo (adres zbudowany według wzorca z dokumentacji LNReader: `…/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json`; jeśli się nie wczyta, wklej adres ręcznie). Można też dodać dowolny fork.
-Zgodność jest **częściowa**: Yomiko udostępnia wtyczkom `cheerio` (oparte na SwiftSoup, razem z węzłami tekstowymi przez `.contents()`), `fetchApi/fetchText/fetchFile` oraz globalne `fetch`, `htmlparser2` (uproszczony), `dayjs` (uproszczony), `FilterTypes`, `NovelStatus`, `defaultCover`, `URL`, `URLSearchParams`, `FormData`, `Headers`, `TextEncoder/TextDecoder`, `AbortController`, `crypto`, `localStorage/sessionStorage`, `setTimeout`, `atob/btoa`, prosty `storage`. Odpowiedzi serwerów w innym kodowaniu niż UTF-8 (np. GBK) są dekodowane według nagłówka Content-Type. Wtyczka, która używa czegoś spoza tej listy (np. `@libs/aes`, `proseMirrorToHtml`, ustawienia wtyczki), zgłosi błąd „Unsupported LNReader module…” albo nie zadziała. Wtyczki nie były testowane na prawdziwych stronach.
-
-## 5. Tłumacz
-Apple Translation (na urządzeniu, wymaga iOS 18+; przy pierwszym użyciu system może pobrać pakiet językowy). Język docelowy – w tym samym menu (domyślnie polski). Manga: Vision OCR łączy linie w „dymki”, tłumaczenie nakładane jest na białe pola; jakość zależy od OCR.
-
-## 6. Rozszerzenia Mihon przez Suwayomi-Server
-1. Na serwerze Suwayomi dodaj repozytorium rozszerzeń i zainstaluj rozszerzenia (adres repo wpisujesz **w Suwayomi**). Jeśli Twoja wersja nie przyjmie `index.pb`, użyj `index.min.json` z tego samego repo.
-2. W Yomiko: **Extensions → Suwayomi server → Connect** (adres, np. `http://192.168.1.10:4567`; opcjonalnie login/hasło – tylko basic auth, hasło w Keychain).
-3. Źródła z serwera pojawiają się w Browse (pochodzenie „Suwayomi”). Po zmianach na serwerze: *Refresh sources*.
-4. **Filtry Suwayomi:** pobierane z serwera (`source { filters }`) i wysyłane w `fetchSourceManga`. Serwer stosuje filtry **tylko przy wyszukiwaniu**, więc zastosowanie filtrów uruchamia wyszukiwanie (z pustym zapytaniem, jeśli nic nie wpisano). Schemat zapytania o filtry wzorowany na publicznych klientach; jeśli Twoja wersja Suwayomi go nie przyjmie, ikona filtra się nie pojawi (reszta działa).
-5. Test serwera z komputera (przy logowaniu dodaj `-u login:hasło`):
-   ```bash
-   curl -s http://SERWER:4567/api/graphql -H 'Content-Type: application/json' \
-     -d '{"query":"{ sources { nodes { id displayName lang } } }"}'
+   https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json
    ```
 
-## 7. API natywnej wtyczki Yomiko (JavaScript)
-```js
-var source = {
-  headers: { Referer: "https://site/" },                 // opcjonalnie (obrazki, pobieranie)
-  filters: [                                             // opcjonalnie
-    { key:"sort", label:"Sort", type:"picker", options:[{label:"A",value:"a"}], value:"a" },
-    { key:"tags", label:"Tags", type:"checkbox", options:[…], value:[] },      // → tablica wartości
-    { key:"genre", label:"Genre", type:"xcheckbox", options:[…], value:{include:[],exclude:[]} },
-    { key:"adult", label:"Adult", type:"switch", value:false },                // typy: text|picker|checkbox|xcheckbox|switch
-    { key:"q", label:"Author", type:"text", value:"" }
-  ],
-  popular(page, filters)  { /* → { entries:[{url,title,cover,author,summary}], hasNext:true } */ },
-  search(query, page, filters) { /* jak wyżej */ },
-  details(url)            { /* → { title, cover, author, summary } (opcjonalne) */ },
-  chapters(url)           { /* → [{ url, name, date }] od NAJSTARSZEGO do najnowszego */ },
-  pages(chapterUrl)       { /* manga → ["https://…/1.jpg", …] */ },
-  content(chapterUrl)     { /* nowela → string z HTML rozdziału */ }
-};
-```
-Pomocnicze: `fetchText(url, headers?)`, `fetchJSON(url, headers?)`, `selectAll(html, "css")` → `[{text, html, inner, attrs}]`, `select(html, sel)`, `console.log`.
+   (replace `USER/REPO` with the repository this project is published in). Then open **Yomiko → Versions** and install the newest version – or any older one, every build stays available.
+5. *Alternative without the source:* download `Yomiko-x.y.z.ipa` from the repository's **Releases** page, save it to the Files app, then AltStore → *My Apps → “+”* → pick the file.
 
-## Struktura projektu
-`project.yml` (XcodeGen), `Yomiko/` (SwiftUI; `Assets.xcassets` z ikoną), `shim/lnshim.js` → `Yomiko/LNShim.swift` (po zmianie JS uruchom `python3 tools/gen_shim.py`), `plugins/` (przykładowe repo), `tools/make_altstore_source.py` + `altstore-source.template.json` (źródło AltStore), `.github/workflows/build.yml`.
-Zależność: SwiftSoup. Minimalny iOS: 16.
+**Updating:** install the new version over the old one; your data stays. Export a backup first if you like (*Settings → Backup*).
+
+**SideStore:** SideStore reads AltStore-format sources, so the same source URL is expected to work. It has not been tested yet – support is planned.
+
+**“AltServer not found” in AltStore?** AltStore can only refresh while it can see AltServer over Wi-Fi: same network (no guest network / client isolation), no VPN, network profile set to *Private* on Windows, AltServer and *Bonjour Service* allowed through the firewall. If it keeps failing, install the IPA again over USB from AltServer (*Sideload .ipa*) or use Sideloadly.
+
+## First steps
+
+### 1. Add sources
+*Settings → Extensions*
+- **Add repository** and paste the URL of a Yomiko repository (an `index.json`, see [docs/MAKING_REPOS.md](docs/MAKING_REPOS.md)), or tap **Add LNReader repository (novels)**.
+- Open a repository, expand a language and tap **Install**. The search box at the top is always visible. Long-press a language to pin it, tap ★ on an installed source to make it a favourite.
+
+### 2. Simple Suwayomi setup (Mihon extensions)
+1. Install **Suwayomi-Server** on a PC / NAS / VPS (needs Java) – see its README.
+2. Open its web UI (default `http://HOST:4567`), add an extension repository (for example Keiyoushi) and install the extensions you want.
+3. In Yomiko: *Settings → Suwayomi → Connect*, enter the address (and the login if you enabled basic auth). Use **Test connection** to verify it.
+4. The server's sources appear in **Browse** under *Suwayomi*.
+
+Notes: only “no login” and **basic auth** are supported. Away from home use a VPN (e.g. Tailscale) or expose the server over HTTPS with a password. Suwayomi serves manga only; novels come from LNReader / JS plugins. Source filters are read from the server and only apply to searches (a Suwayomi limitation).
+
+### 3. Using the app
+| Where | What |
+|---|---|
+| **Library** | Pull down or *⋯ → Check for updates*. Long-press a cover for quick actions. *Continue reading* is on every title page. |
+| **Browse** | Open a source, search inside it, use the filter button if the source has filters. Swipe a source right to favourite it. |
+| **Search** | Search everything. Expand a language to search it. *N sources failed* at the bottom shows what went wrong. |
+| **Reader** | Tap the middle to show/hide the menu. *Tap mode*: right side = next, left side = previous (tall pages scroll first). Pinch or double-tap to zoom. The counter (e.g. 3 / 25) shows where you are; in scroll mode it follows the page in the middle of the screen. |
+| **Downloads** | Swipe a chapter left to download it, or use *Download all / unread*. Cancel / retry from the Downloads tab, delete a title's files by swiping it. |
+| **Settings** | Extensions · Suwayomi · Reader (mode, direction, text size, pinned languages) · Backup · Logs · About. |
+
+### 4. Backup and import
+*Settings → Backup*
+- **Export Yomiko backup** writes a `.yomiko` file (library, read marks, reading positions, repositories, favourites, pinned languages, source list – no passwords, no downloaded files). **Import** merges it back.
+- **Import Mihon backup**: choose a `.tachibk` (Mihon: *More → Settings → Data and storage → Create backup*). Requires a connected Suwayomi server with the same extensions; titles are matched by source and exact title. Unmatched titles are listed.
+
+### 5. When something fails
+*Settings → Logs* lists every error with the request, the server's answer and the source. **Share report** copies a complete diagnostic text you can paste into an issue or a chat.
+
+## Building from source
+
+The project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) and built unsigned by GitHub Actions (`.github/workflows/build.yml`):
+
+1. Push to `main` (or run the workflow manually).
+2. Each run creates a release `v1.0.N` containing `Yomiko-1.0.N.ipa` and refreshes the AltStore source on the `altstore` branch.
+3. Make sure *Settings → Actions → General → Workflow permissions* is **Read and write**.
+
+Locally: `brew install xcodegen && xcodegen generate`, open `Yomiko.xcodeproj`. Requirements: Xcode 16+, iOS 16+ deployment target (translation needs iOS 18). If you edit `shim/lnshim.js`, run `python3 tools/gen_shim.py`.
+
+## Credits
+
+**Yomiko is created and maintained by Krisuu24.**
+
+Thanks to the projects Yomiko builds on or is compatible with: Suwayomi, Mihon and Keiyoushi (extension ecosystem), LNReader (plugin format), SwiftSoup (HTML parsing), Apple Vision / Translation.
+
+## Disclaimer
+
+Yomiko is an independent project, not affiliated with Mihon, Suwayomi, Keiyoushi, LNReader or any content provider. It does not host or provide any content; you are responsible for the sources you add and for complying with their terms and local law.

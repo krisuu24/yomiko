@@ -152,6 +152,8 @@ final class DownloadManager: ObservableObject {
         } catch {
             try? FileManager.default.removeItem(at: dir)
             if let i = idx(id) { jobs[i].state = .failed(error.localizedDescription) }
+            appLog("error", "download", source: job.entry.sourceId, operation: "download", error.localizedDescription,
+                   details: "title: \(job.entry.title)\nchapter: \(job.chapter.name)\nchapter url: \(job.chapter.url)")
         }
     }
 
@@ -160,9 +162,26 @@ final class DownloadManager: ObservableObject {
         var req = URLRequest(url: u)
         req.setValue(defaultUserAgent, forHTTPHeaderField: "User-Agent")
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw AppError("HTTP \(h.statusCode)") }
-        try data.write(to: dir.appendingPathComponent(String(format: "%04d.img", i)))
-        return Int64(data.count)
+        // ponawia z rosnącym odstępem aż do skutku (maks. 12 prób)
+        var lastError = "unknown error"
+        for attempt in 0..<12 {
+            if Task.isCancelled { break }
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+                    lastError = "HTTP \(h.statusCode)"
+                } else if data.isEmpty {
+                    lastError = "empty response"
+                } else {
+                    try data.write(to: dir.appendingPathComponent(String(format: "%04d.img", i)))
+                    return Int64(data.count)
+                }
+            } catch {
+                lastError = error.localizedDescription
+            }
+            let delay = min(15.0, pow(1.7, Double(attempt + 1)))
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        }
+        throw AppError("Page \(i + 1) failed after retries: \(lastError)")
     }
 }

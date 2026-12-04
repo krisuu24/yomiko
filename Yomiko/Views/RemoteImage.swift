@@ -64,6 +64,8 @@ struct CoverCell: View {
     var headers: [String: String] = [:]
     var badge: Int = 0
     var isNew: Bool = false
+    var chapters: Int? = nil
+    var locked: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -76,6 +78,24 @@ struct CoverCell: View {
                     if isNew {
                         Text("NEW").font(.system(size: 9, weight: .heavy)).padding(.horizontal, 5).padding(.vertical, 2)
                             .background(Color.green).foregroundColor(.black).cornerRadius(5).padding(4)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let c = chapters {
+                        Text("CH \(c)")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Color.black.opacity(0.78)).foregroundColor(.white)
+                            .cornerRadius(4).padding(4)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if locked {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10))
+                            .padding(4)
+                            .background(Color.black.opacity(0.78)).foregroundColor(.yellow)
+                            .cornerRadius(4).padding(4)
                     }
                 }
                 .overlay(alignment: .topLeading) {

@@ -17,6 +17,29 @@ struct ChapterDTO: Decodable {
     var url: String
     var name: String
     var date: String?
+    var number: Double?
+    var locked: Bool?
+
+    init(url: String, name: String, date: String? = nil, number: Double? = nil, locked: Bool? = nil) {
+        self.url = url
+        self.name = name
+        self.date = date
+        self.number = number
+        self.locked = locked
+    }
+
+    enum CodingKeys: String, CodingKey { case url, name, date, number, locked }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(String.self, forKey: .url)
+        name = try c.decode(String.self, forKey: .name)
+        date = try? c.decode(String.self, forKey: .date)
+        if let d = try? c.decode(Double.self, forKey: .number) { number = d }
+        else if let s = try? c.decode(String.self, forKey: .number), let d = Double(s) { number = d }
+        else { number = nil }
+        locked = try? c.decode(Bool.self, forKey: .locked)
+    }
 }
 
 let defaultUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -39,6 +62,8 @@ final class JSEngine {
     private var loadError: String?
     private(set) var headers: [String: String] = [:]
     private(set) var filterDefs: [FilterDef] = []
+    /// id źródła (do logów błędów)
+    var label = ""
 
     // uchwyty do elementów DOM (SwiftSoup) używane przez shim cheerio
     private var nodes: [Int: Node] = [:]
@@ -359,6 +384,17 @@ final class JSEngine {
     // MARK: calls
 
     private func call<T: Decodable>(_ name: String, _ args: [Any]) async throws -> T {
+        do {
+            return try await callInner(name, args)
+        } catch {
+            var d = "source: \(label)\nmethod: \(name)\nargs: \(String(describing: args).prefix(300))\ntype: \(isLN ? "LNReader plugin" : "Yomiko plugin")"
+            if let le = lastError { d += "\nlast JS error: \(le)" }
+            appLog("error", "source", source: label, operation: name, error.localizedDescription, details: d)
+            throw error
+        }
+    }
+
+    private func callInner<T: Decodable>(_ name: String, _ args: [Any]) async throws -> T {
         if let e = loadError { throw AppError(e) }
         let argsData = try JSONSerialization.data(withJSONObject: args)
         let argsJson = String(data: argsData, encoding: .utf8) ?? "[]"

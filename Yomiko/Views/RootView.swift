@@ -11,7 +11,7 @@ struct RootView: View {
             GlobalSearchView().tabItem { Label("Search", systemImage: "magnifyingglass") }
             DownloadsView().tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
                 .badge(downloads.jobs.count)
-            ExtensionsView().tabItem { Label("Extensions", systemImage: "puzzlepiece.extension") }
+            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .alert("Yomiko", isPresented: Binding(get: { store.message != nil },
                                                set: { if !$0 { store.message = nil } })) {
@@ -25,14 +25,13 @@ struct RootView: View {
 // MARK: - Library
 
 struct LibraryView: View {
-    @EnvironmentObject var store: Store
     @State var query = ""
 
     var body: some View {
         NavigationStack {
             LibraryContent(query: query)
                 .navigationTitle("Library")
-                .searchable(text: $query, prompt: "Search library")
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search library")
         }
     }
 }
@@ -56,7 +55,7 @@ struct LibraryContent: View {
     var body: some View {
         ScrollView {
             if store.library.isEmpty {
-                Text("Library is empty.\nInstall a source in Extensions, browse it and add a title.")
+                Text("Library is empty.\nInstall a source in Settings → Extensions, browse it and add a title.")
                     .multilineTextAlignment(.center).foregroundColor(.secondary).padding(40)
             } else if items.isEmpty {
                 Text("No titles match “\(query)”.").foregroundColor(.secondary).padding(40)
@@ -69,7 +68,9 @@ struct LibraryContent: View {
                         CoverCell(title: it.entry.title, cover: it.entry.cover,
                                   headers: store.headers(for: it.entry.sourceId),
                                   badge: it.chapters.filter { !it.read.contains($0.url) }.count,
-                                  isNew: !(it.fresh ?? []).isEmpty)
+                                  isNew: !(it.fresh ?? []).isEmpty,
+                                  chapters: it.chapters.isEmpty ? nil : it.chapters.count,
+                                  locked: it.chapters.contains(where: chapterLocked))
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -113,11 +114,11 @@ struct LibraryContent: View {
             Button("Mark everything as unread", role: .destructive) { store.setAllRead(false) }
             Button("Cancel", role: .cancel) {}
         }
-        .onDisappear { dismissSearch() }      // chowa wyszukiwarkę po wejściu w tytuł
+        .onDisappear { dismissSearch() }
     }
 }
 
-// MARK: - Browse (grouped: type > origin > language)
+// MARK: - Browse (favourites, then type > origin > language with pinned languages first)
 
 struct BrowseView: View {
     @State var query = ""
@@ -126,7 +127,7 @@ struct BrowseView: View {
         NavigationStack {
             BrowseContent(query: query)
                 .navigationTitle("Browse")
-                .searchable(text: $query, prompt: "Filter sources")
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Filter sources")
         }
     }
 }
@@ -139,12 +140,21 @@ struct BrowseContent: View {
     var filtered: [InstalledSource] {
         query.isEmpty ? store.installed : store.installed.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
+    var favorites: [InstalledSource] {
+        store.installed.filter { store.isFavorite($0.id) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
 
     var body: some View {
         List {
             if store.installed.isEmpty {
-                Text("No sources installed. Add a repository and install sources in the Extensions tab.")
+                Text("No sources installed. Add a repository and install sources in Settings → Extensions.")
                     .foregroundColor(.secondary)
+            }
+            if query.isEmpty && !favorites.isEmpty {
+                Section("★ Favourites") {
+                    ForEach(favorites) { s in SourceRow(source: s) }
+                }
             }
             ForEach(SourceType.allCases, id: \.self) { t in
                 let items = filtered.filter { $0.type == t }
@@ -159,7 +169,7 @@ struct BrowseContent: View {
                 }
             }
         }
-        .onDisappear { dismissSearch() }      // chowa wyszukiwarkę po wejściu w źródło
+        .onDisappear { dismissSearch() }
     }
 }
 
@@ -168,15 +178,29 @@ struct SourceRow: View {
     let source: InstalledSource
 
     var body: some View {
+        let fav = store.isFavorite(source.id)
         NavigationLink(destination: SourceBrowseView(source: source)) {
             HStack {
                 RemoteImage(url: source.iconUrl, headers: store.headers(for: source.id), mode: .fit)
                     .frame(width: 32, height: 32).cornerRadius(6)
                 VStack(alignment: .leading) {
-                    Text(source.name)
+                    HStack(spacing: 4) {
+                        Text(source.name)
+                        if fav { Image(systemName: "star.fill").font(.caption).foregroundColor(.yellow) }
+                    }
                     Text(langName(source.lang) + (source.origin.map { " · " + $0 } ?? ""))
                         .font(.caption).foregroundColor(.secondary)
                 }
+            }
+        }
+        .swipeActions(edge: .leading) {
+            Button { store.toggleFavorite(source.id) } label: {
+                Label(fav ? "Unfavourite" : "Favourite", systemImage: fav ? "star.slash" : "star")
+            }.tint(.yellow)
+        }
+        .contextMenu {
+            Button { store.toggleFavorite(source.id) } label: {
+                Label(fav ? "Remove from favourites" : "Add to favourites", systemImage: fav ? "star.slash" : "star")
             }
         }
     }
@@ -191,30 +215,17 @@ struct SourceGroups: View {
         ForEach(origins, id: \.self) { o in
             let inOrigin = items.filter { ($0.origin ?? "Other") == o }
             if origins.count == 1 {
-                LangGroups(items: inOrigin)
+                LangGroupsView(items: inOrigin, langOf: { $0.lang }, sortKey: { $0.name }) { s in
+                    SourceRow(source: s)
+                }
             } else {
                 DisclosureGroup {
-                    LangGroups(items: inOrigin)
+                    LangGroupsView(items: inOrigin, langOf: { $0.lang }, sortKey: { $0.name }) { s in
+                        SourceRow(source: s)
+                    }
                 } label: {
                     Text("\(o) (\(inOrigin.count))")
                 }
-            }
-        }
-    }
-}
-
-struct LangGroups: View {
-    let items: [InstalledSource]
-
-    var langs: [String] { Array(Set(items.map { langName($0.lang) })).sorted() }
-
-    var body: some View {
-        ForEach(langs, id: \.self) { l in
-            let inLang = items.filter { langName($0.lang) == l }.sorted { $0.name < $1.name }
-            DisclosureGroup {
-                ForEach(inLang) { s in SourceRow(source: s) }
-            } label: {
-                Text("\(l) (\(inLang.count))")
             }
         }
     }

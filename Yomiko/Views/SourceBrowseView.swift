@@ -30,7 +30,9 @@ struct SourceBrowseView: View {
                     NavigationLink {
                         DetailView(entry: e, type: source.type)
                     } label: {
-                        CoverCell(title: e.title, cover: e.cover, headers: store.headers(for: source.id))
+                        let b = store.badge(for: e)
+                        CoverCell(title: e.title, cover: e.cover, headers: store.headers(for: source.id),
+                                  chapters: b?.count, locked: b?.locked ?? false)
                     }
                     .buttonStyle(.plain)
                     .onAppear {
@@ -44,7 +46,7 @@ struct SourceBrowseView: View {
         }
         .navigationTitle(source.name)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(source.name)")
         .onSubmit(of: .search) { submitted = query; Task { await reload() } }
         .onChange(of: query) { q in
             if q.isEmpty && !submitted.isEmpty { submitted = ""; Task { await reload() } }

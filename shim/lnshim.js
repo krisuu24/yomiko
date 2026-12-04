@@ -812,7 +812,8 @@
       chapters: function (path) {
         return loadNovel(path, false).then(function (n) {
           return n.chapters.map(function (c) {
-            return { url: c.path, name: c.name || ('Chapter ' + (c.chapterNumber || '')), date: c.releaseTime || null };
+            return { url: c.path, name: c.name || ('Chapter ' + (c.chapterNumber || '')), date: c.releaseTime || null,
+              number: (c.chapterNumber !== undefined && c.chapterNumber !== null && !isNaN(Number(c.chapterNumber))) ? Number(c.chapterNumber) : null };
           });
         });
       },

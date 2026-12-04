@@ -53,7 +53,28 @@ struct Chapter: Codable, Identifiable, Hashable {
     var url: String
     var name: String
     var date: String?
+    var number: Double? = nil
+    var locked: Bool? = nil
     var id: String { url }
+}
+
+/// Lokalizacja w rozdziale: strona i ułamek wysokości strony (działa i w trybie scroll, i klikanym).
+struct ReadProgress: Codable {
+    var page: Int
+    var frac: Double
+    var total: Int
+    var updated: Date
+}
+
+struct ChapterInfo: Codable {
+    var count: Int
+    var locked: Bool
+}
+
+func chapterLocked(_ c: Chapter) -> Bool {
+    if c.locked == true { return true }
+    let n = c.name.lowercased()
+    return n.contains("🔒") || n.contains("locked") || n.contains("premium") || n.contains("paid")
 }
 
 struct LibraryItem: Codable, Identifiable {
@@ -83,6 +104,19 @@ func stableHash(_ s: String) -> String {
 }
 
 // MARK: - language helper
+
+/// Klucz języka niezależny od ustawień telefonu (angielska nazwa), np. "en" i "English" -> "English".
+func langCanon(_ code: String?) -> String {
+    guard var c = code?.trimmingCharacters(in: .whitespacesAndNewlines) else { return "Other" }
+    c = c.replacingOccurrences(of: "\u{200E}", with: "").replacingOccurrences(of: "\u{200F}", with: "")
+    if c.isEmpty { return "Other" }
+    let low = c.lowercased()
+    if low == "all" || low == "multi" { return "Multi-language" }
+    if c.count <= 3 || (c.contains("-") && c.count <= 7) {
+        return Locale(identifier: "en").localizedString(forLanguageCode: c) ?? c.uppercased()
+    }
+    return c
+}
 
 func langName(_ code: String?) -> String {
     guard var c = code?.trimmingCharacters(in: .whitespacesAndNewlines) else { return "Other" }

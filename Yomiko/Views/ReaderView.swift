@@ -18,12 +18,16 @@ struct ReaderView: View {
     @State var headers: [String: String] = [:]
     @AppStorage("novelFontSize") var fontSize = 18.0
 
-    // ukrywanie menu (manga): dotknięcie przełącza, przewijanie chowa
-    @State var barsHidden = false
+    // ustawienia czytnika
+    @AppStorage("readerMode") var readerMode = "scroll"      // scroll | tap
+    @AppStorage("readerRTL") var readerRTL = false
 
-    // zoom
-    @State var zoom: CGFloat = 1
-    @GestureState var pinch: CGFloat = 1
+    // pozycja (manga)
+    @State var barsHidden = false
+    @State var curPage = 0
+    @State var startPage = 0
+    @State var startFrac = 0.0
+    @State var readMarked = false
 
     // tłumaczenie
     @AppStorage("targetLang") var targetLang = "pl"
@@ -54,7 +58,7 @@ struct ReaderView: View {
         if showTranslated, let t = translated { return t }
         return paragraphs
     }
-    var zoomNow: CGFloat { min(4, max(1, zoom * pinch)) }
+    var mode: ReaderMode { ReaderMode(rawValue: readerMode) ?? .scroll }
 
     var body: some View {
         Group {
@@ -86,15 +90,25 @@ struct ReaderView: View {
         .toolbar(type == .manga ? .hidden : .visible, for: .tabBar)
         .statusBarHidden(type == .manga && barsHidden)
         .toolbar {
+            if type == .manga, !pages.isEmpty {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(chapter.name).font(.subheadline).lineLimit(1)
+                        Text("\(min(curPage + 1, pages.count)) / \(pages.count)")
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
+                }
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
                     if type == .novel {
                         Button("Larger text") { fontSize = min(fontSize + 2, 36) }
                         Button("Smaller text") { fontSize = max(fontSize - 2, 12) }
                     } else {
-                        Button { zoom = min(4, zoom + 0.5) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }
-                        Button { zoom = max(1, zoom - 0.5) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }
-                        Button { zoom = 1 } label: { Label("Reset zoom", systemImage: "arrow.up.left.and.down.right.magnifyingglass") }
+                        Picker("Reading mode", selection: $readerMode) {
+                            Text("Scroll").tag("scroll")
+                            Text("Tap left / right").tag("tap")
+                        }
                     }
                     if #available(iOS 18.0, *) {
                         Divider()
@@ -116,46 +130,57 @@ struct ReaderView: View {
             }
         }
         .task(id: index) { await load() }
+        .onDisappear { store.flushProgress() }
         .translator(texts: tTexts, target: targetLang, nonce: tNonce,
                     onDone: { finishTranslate($0) },
                     onError: { failTranslate($0) })
     }
 
-    // MARK: manga (pinch / double-tap zoom, scroll in both axes)
+    // MARK: manga
 
     var mangaView: some View {
-        GeometryReader { geo in
-            ScrollView([.vertical, .horizontal], showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(pages) { p in
-                        RemoteImage(url: p.url, headers: headers, mode: .fit)
-                            .frame(width: geo.size.width * zoomNow)
-                            .overlay(translationOverlay(p.id))
+        MangaReaderView(
+            urls: pages.map { $0.url },
+            headers: headers,
+            mode: mode,
+            rtl: readerRTL,
+            startPage: startPage,
+            startFrac: startFrac,
+            boxes: boxes,
+            showTranslation: showTranslated,
+            onPage: { p, f in handlePage(p, f) },
+            onTap: { withAnimation { barsHidden.toggle() } },
+            onScrollBegan: { if !barsHidden { withAnimation { barsHidden = true } } }
+        )
+        .ignoresSafeArea()
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 10) {
+                if !pages.isEmpty, curPage >= pages.count - 1, index + 1 < chapters.count {
+                    Button { index += 1 } label: {
+                        Label("Next chapter", systemImage: "chevron.right.circle.fill")
                     }
-                    nextButton.frame(width: geo.size.width)
+                    .buttonStyle(.borderedProminent)
                 }
-                .frame(width: geo.size.width * zoomNow)
+                if !pages.isEmpty {
+                    Text("\(min(curPage + 1, pages.count)) / \(pages.count)")
+                        .font(.caption.monospacedDigit())
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Capsule())
+                }
             }
-            .simultaneousGesture(
-                MagnificationGesture()
-                    .updating($pinch) { value, state, _ in state = value }
-                    .onEnded { value in zoom = min(4, max(1, zoom * value)) }
-            )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { _ in
-                        if !barsHidden { withAnimation { barsHidden = true } }
-                    }
-            )
-            .onTapGesture(count: 2) {
-                withAnimation { zoom = zoom > 1.05 ? 1 : 2 }
-            }
-            .onTapGesture {
-                withAnimation { barsHidden.toggle() }
-            }
-            .id(index)
+            .padding(.bottom, 14)
         }
-        .ignoresSafeArea(edges: [.top, .bottom])   // bez przeskoku treści przy chowaniu menu
+    }
+
+    func handlePage(_ p: Int, _ f: Double) {
+        curPage = p
+        guard !pages.isEmpty else { return }
+        store.setProgress(entry.id, chapter.url, page: p, frac: f, total: pages.count)
+        if p >= pages.count - 1, !readMarked {
+            readMarked = true
+            store.setRead(entry.id, urls: [chapter.url], read: true)
+        }
     }
 
     // MARK: novel
@@ -167,7 +192,10 @@ struct ReaderView: View {
                 ForEach(list.indices, id: \.self) { i in
                     Text(list[i]).font(.system(size: fontSize))
                 }
-                nextButton
+                if index + 1 < chapters.count {
+                    Button("Next chapter") { index += 1 }
+                        .buttonStyle(.borderedProminent).padding(24)
+                }
             }
             .padding()
         }
@@ -176,38 +204,6 @@ struct ReaderView: View {
                 .onEnded { value in fontSize = min(36, max(12, fontSize * Double(value))) }
         )
         .id(index)
-    }
-
-    @ViewBuilder
-    func translationOverlay(_ id: Int) -> some View {
-        if showTranslated, let list = boxes[id] {
-            GeometryReader { geo in
-                ForEach(list) { b in
-                    if !b.translated.isEmpty {
-                        let w = geo.size.width
-                        let h = geo.size.height
-                        Text(b.translated)
-                            .font(.system(size: min(15, max(8, b.rect.height * h * 0.4))))
-                            .minimumScaleFactor(0.4)
-                            .multilineTextAlignment(.center)
-                            .foregroundColor(.black)
-                            .padding(2)
-                            .frame(width: b.rect.width * w + 8, height: b.rect.height * h + 8)
-                            .background(Color.white.opacity(0.92))
-                            .cornerRadius(4)
-                            .position(x: b.rect.midX * w, y: b.rect.midY * h)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    var nextButton: some View {
-        if index + 1 < chapters.count {
-            Button("Next chapter") { index += 1 }
-                .buttonStyle(.borderedProminent).padding(24)
-        }
     }
 
     // MARK: translation flow
@@ -269,6 +265,8 @@ struct ReaderView: View {
     func failTranslate(_ msg: String) {
         translating = false
         store.message = "Translation failed: \(msg)"
+        appLog("error", "translate", source: entry.sourceId, operation: "translate", msg,
+               details: "chapter: \(chapter.name)\ntarget: \(targetLang)")
     }
 
     // MARK: loading
@@ -280,8 +278,9 @@ struct ReaderView: View {
         paragraphs = []
         translated = nil
         boxes = [:]
-        zoom = 1
         barsHidden = false
+        curPage = 0
+        readMarked = false
         defer { loading = false }
         do {
             let eng = try? store.engine(for: entry.sourceId)
@@ -296,6 +295,16 @@ struct ReaderView: View {
                     guard let eng = eng else { throw AppError("Source is not installed.") }
                     urls = try await eng.pages(chapter.url)
                 }
+                // pozycja startowa: zapisany postęp (jeśli rozdział nieskończony), inaczej od góry
+                let isRead = store.item(entry.id)?.read.contains(chapter.url) ?? false
+                if !isRead, let pr = store.progressFor(entry.id, chapter.url), pr.page < urls.count {
+                    startPage = pr.page
+                    startFrac = pr.frac
+                } else {
+                    startPage = 0
+                    startFrac = 0
+                }
+                curPage = startPage
                 pages = urls.enumerated().map { ReaderPage(id: $0.offset, url: $0.element) }
             } else {
                 var html = local ? store.localContent(entry, chapter) : nil
@@ -304,8 +313,8 @@ struct ReaderView: View {
                     html = try await eng.content(chapter.url)
                 }
                 paragraphs = htmlToParagraphs(html ?? "")
+                store.setRead(entry.id, urls: [chapter.url], read: true)
             }
-            store.setRead(entry.id, urls: [chapter.url], read: true)
         } catch {
             self.error = error.localizedDescription
         }

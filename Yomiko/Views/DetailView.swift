@@ -17,12 +17,19 @@ struct DetailView: View {
     var continueIndex: Int? {
         guard !chapters.isEmpty else { return nil }
         let read = item?.read ?? []
+        // rozdział w trakcie czytania (zapisana strona/pozycja) ma pierwszeństwo
+        if let i = chapters.lastIndex(where: { !read.contains($0.url) && store.progressFor(entry.id, $0.url) != nil }) {
+            return i
+        }
         guard let lastRead = chapters.lastIndex(where: { read.contains($0.url) }) else { return 0 }
         return lastRead + 1 < chapters.count ? lastRead + 1 : lastRead
     }
     var continueLabel: String {
         guard let i = continueIndex else { return "" }
         let read = item?.read ?? []
+        if !read.contains(chapters[i].url), let p = store.progressFor(entry.id, chapters[i].url), p.page > 0 {
+            return "Continue reading · page \(p.page + 1)/\(p.total)"
+        }
         if !chapters.contains(where: { read.contains($0.url) }) { return "Start reading" }
         return read.contains(chapters[i].url) ? "Read again" : "Continue reading"
     }
@@ -92,6 +99,7 @@ struct DetailView: View {
         let isRead = item?.read.contains(ch.url) ?? false
         let isDl = item?.downloaded.contains(ch.url) ?? false
         let isNew = !isRead && (item?.fresh?.contains(ch.url) ?? false)
+        let isLocked = chapterLocked(ch)
         let job = downloads.job(entry.id, ch.url)
         NavigationLink {
             ReaderView(entry: current, type: type, chapters: chapters, index: i)
@@ -110,6 +118,9 @@ struct DetailView: View {
                         if let d = ch.date, !d.isEmpty { Text(d).font(.caption2).foregroundColor(.secondary) }
                     }
                     Spacer()
+                    if isLocked {
+                        Image(systemName: "lock.fill").font(.caption).foregroundColor(.yellow)
+                    }
                     if isDl {
                         Image(systemName: "arrow.down.circle.fill").foregroundColor(.green)
                     } else if job != nil {
@@ -161,9 +172,10 @@ struct DetailView: View {
                 merged.summary = d.summary ?? entry.summary
             }
             info = merged
-            let ch = try await eng.chapters(entry.url).map { Chapter(url: $0.url, name: $0.name, date: $0.date) }
+            let ch = try await eng.chapters(entry.url).map { Chapter(url: $0.url, name: $0.name, date: $0.date, number: $0.number, locked: $0.locked) }
             chapters = ch
             store.applyChapters(entry.id, ch, entry: merged)
+            store.noteChapters(entry.id, ch)
         } catch {
             self.error = error.localizedDescription
         }
@@ -174,12 +186,12 @@ struct DetailView: View {
     }
 
     func downloadAll() {
-        for ch in chapters { enqueue(ch) }
+        for ch in chapters where !chapterLocked(ch) { enqueue(ch) }
     }
 
     func downloadUnread() {
         let read = item?.read ?? []
-        for ch in chapters where !read.contains(ch.url) { enqueue(ch) }
+        for ch in chapters where !read.contains(ch.url) && !chapterLocked(ch) { enqueue(ch) }
     }
 
     func markAll(_ read: Bool) {

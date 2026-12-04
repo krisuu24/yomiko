@@ -8,6 +8,16 @@ final class Store: ObservableObject {
     @Published var library: [LibraryItem] = [] { didSet { Self.save(library, "library.json") } }
     @Published var message: String?
     @Published var updating = false
+    /// Postęp czytania (nie publikowany, żeby przewijanie nie odświeżało całego UI).
+    var progress: [String: ReadProgress] = [:]
+    var chapterInfo: [String: ChapterInfo] = [:]
+    private var progressSaveTask: Task<Void, Never>?
+    @Published var favoriteSources: Set<String> = [] {
+        didSet { Self.save(Array(favoriteSources).sorted(), "favorites.json") }
+    }
+    @Published var pinnedLangs: [String] = ["English"] {
+        didSet { Self.save(pinnedLangs, "pinned_langs.json") }
+    }
     @Published var suwayomi: SuwayomiConfig? = nil {
         didSet {
             if let c = suwayomi, let d = try? JSONEncoder().encode(c) {
@@ -24,6 +34,11 @@ final class Store: ObservableObject {
         repos = Self.load("repos.json") ?? []
         installed = Self.load("installed.json") ?? []
         library = Self.load("library.json") ?? []
+        if let p: [String: ReadProgress] = Self.load("progress.json") { progress = p }
+        if let ci: [String: ChapterInfo] = Self.load("chapter_info.json") { chapterInfo = ci }
+        let favs: [String]? = Self.load("favorites.json")
+        favoriteSources = Set(favs ?? [])
+        if let pinned: [String] = Self.load("pinned_langs.json") { pinnedLangs = pinned }
         if let d = UserDefaults.standard.data(forKey: "suwayomi") {
             suwayomi = try? JSONDecoder().decode(SuwayomiConfig.self, from: d)
         }
@@ -118,6 +133,7 @@ final class Store: ObservableObject {
         }
         let code = try String(contentsOf: fileURL(id), encoding: .utf8)
         let e = JSEngine(code: code)
+        e.label = id
         engines[id] = e
         return e
     }
@@ -164,6 +180,59 @@ final class Store: ObservableObject {
         }
         installed.removeAll { $0.id.hasPrefix("suwayomi:") }
         installed.append(contentsOf: items)
+    }
+
+    // MARK: reading progress & chapter info
+
+    private func pkey(_ entryId: String, _ chapterURL: String) -> String { entryId + "||" + chapterURL }
+
+    func progressFor(_ entryId: String, _ chapterURL: String) -> ReadProgress? {
+        progress[pkey(entryId, chapterURL)]
+    }
+
+    func setProgress(_ entryId: String, _ chapterURL: String, page: Int, frac: Double, total: Int) {
+        progress[pkey(entryId, chapterURL)] = ReadProgress(page: page, frac: frac, total: total, updated: Date())
+        progressSaveTask?.cancel()
+        progressSaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !Task.isCancelled { self?.flushProgress() }
+        }
+    }
+
+    func flushProgress() {
+        Self.save(progress, "progress.json")
+    }
+
+    func clearProgress(_ entryId: String, _ chapterURLs: [String]) {
+        for u in chapterURLs { progress.removeValue(forKey: pkey(entryId, u)) }
+        flushProgress()
+    }
+
+    /// Zapamiętuje liczbę rozdziałów i informację o zablokowanych (do plakietek na okładkach).
+    func noteChapters(_ entryId: String, _ ch: [Chapter]) {
+        chapterInfo[entryId] = ChapterInfo(count: ch.count, locked: ch.contains(where: chapterLocked))
+        Self.save(chapterInfo, "chapter_info.json")
+    }
+
+    /// (liczba rozdziałów, czy są zablokowane) – z biblioteki albo z pamięci podręcznej.
+    func badge(for entry: Entry) -> (count: Int, locked: Bool)? {
+        if let it = item(entry.id), !it.chapters.isEmpty {
+            return (it.chapters.count, it.chapters.contains(where: chapterLocked))
+        }
+        if let ci = chapterInfo[entry.id] { return (ci.count, ci.locked) }
+        return nil
+    }
+
+    // MARK: favourites & pinned languages
+
+    func isFavorite(_ id: String) -> Bool { favoriteSources.contains(id) }
+
+    func toggleFavorite(_ id: String) {
+        if favoriteSources.contains(id) { favoriteSources.remove(id) } else { favoriteSources.insert(id) }
+    }
+
+    func togglePinned(_ key: String) {
+        if let i = pinnedLangs.firstIndex(of: key) { pinnedLangs.remove(at: i) } else { pinnedLangs.append(key) }
     }
 
     // MARK: library
@@ -245,7 +314,7 @@ final class Store: ObservableObject {
                     let url = it.entry.url
                     group.addTask {
                         guard let eng = eng, let ch = try? await eng.chapters(url) else { return (i, nil) }
-                        return (i, ch.map { Chapter(url: $0.url, name: $0.name, date: $0.date) })
+                        return (i, ch.map { Chapter(url: $0.url, name: $0.name, date: $0.date, number: $0.number, locked: $0.locked) })
                     }
                 }
             }
@@ -257,7 +326,7 @@ final class Store: ObservableObject {
                     let url = it.entry.url
                     group.addTask {
                         guard let eng = eng, let ch = try? await eng.chapters(url) else { return (i, nil) }
-                        return (i, ch.map { Chapter(url: $0.url, name: $0.name, date: $0.date) })
+                        return (i, ch.map { Chapter(url: $0.url, name: $0.name, date: $0.date, number: $0.number, locked: $0.locked) })
                     }
                 }
             }

@@ -134,7 +134,15 @@ final class SuwayomiEngine: SourceEngine {
 
     // MARK: transport
 
-    private func send(_ query: String, variables: [String: Any]? = nil) async throws -> Data {
+    private func logFail(_ op: String, _ query: String, _ msg: String, _ data: Data?, status: Int?) {
+        var d = "operation: \(op)\nserver: \(base)\nsource id: \(sourceId)\n"
+        if let s = status { d += "HTTP status: \(s)\n" }
+        d += "query: \(query.prefix(500))\n"
+        if let data = data { d += "response: \(snippet(data))" }
+        appLog("error", "suwayomi", source: "suwayomi:\(sourceId)", operation: op, msg, details: d)
+    }
+
+    private func send(_ op: String, _ query: String, variables: [String: Any]? = nil) async throws -> Data {
         guard let url = URL(string: base + "/api/graphql") else { throw AppError("Bad server URL") }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -144,44 +152,84 @@ final class SuwayomiEngine: SourceEngine {
         var body: [String: Any] = ["query": query]
         if let v = variables { body["variables"] = v }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        if let http = resp as? HTTPURLResponse {
-            if http.statusCode == 401 {
-                throw AppError("Unauthorized (401). Check the username/password. Only basic auth is supported.")
-            }
-            if http.statusCode >= 400 { throw AppError("Server returned HTTP \(http.statusCode)") }
+        let result: (Data, URLResponse)
+        do {
+            result = try await URLSession.shared.data(for: req)
+        } catch {
+            logFail(op, query, error.localizedDescription, nil, status: nil)
+            throw error
+        }
+        let (data, resp) = result
+        let status = (resp as? HTTPURLResponse)?.statusCode
+        if status == 401 {
+            logFail(op, query, "HTTP 401 Unauthorized", data, status: 401)
+            throw AppError("Unauthorized (401). Check the username/password. Only basic auth is supported.")
+        }
+        if let st = status, st >= 400 {
+            logFail(op, query, "HTTP \(st)", data, status: st)
+            throw AppError("Server returned HTTP \(st) for \(op).")
         }
         return data
     }
 
-    private func gql<T: Decodable>(_ query: String, variables: [String: Any]? = nil, as: T.Type) async throws -> T {
-        let data = try await send(query, variables: variables)
-        let decoded: GQLResponse<T>
-        do { decoded = try JSONDecoder().decode(GQLResponse<T>.self, from: data) }
-        catch { throw AppError("Unexpected response from the server (is this Suwayomi?).") }
-        if let e = decoded.errors?.first, decoded.data == nil { throw AppError(e.message) }
-        guard let d = decoded.data else { throw AppError("Empty response from the server.") }
-        return d
+    /// Zwraca obiekt JSON odpowiedzi; błędy GraphQL zamienia na czytelny komunikat (z logiem).
+    private func envelope(_ op: String, _ query: String, _ data: Data) throws -> [String: Any] {
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            logFail(op, query, "Non-JSON response", data, status: nil)
+            throw AppError("The server did not return JSON for \(op). Check the address (it should point to Suwayomi, e.g. http://host:4567).")
+        }
+        if let errs = obj["errors"] as? [[String: Any]], !errs.isEmpty {
+            let msg = errs.compactMap { $0["message"] as? String }.joined(separator: " | ")
+            logFail(op, query, msg.isEmpty ? "GraphQL error" : msg, data, status: nil)
+            throw AppError(msg.isEmpty ? "The server reported an error for \(op)." : msg)
+        }
+        return obj
     }
 
-    private func gqlJSON(_ query: String) async throws -> [String: Any] {
-        let data = try await send(query)
-        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AppError("Unexpected response from the server (is this Suwayomi?).")
+    private func gql<T: Decodable>(_ op: String, _ query: String, variables: [String: Any]? = nil, as: T.Type) async throws -> T {
+        let data = try await send(op, query, variables: variables)
+        _ = try envelope(op, query, data)
+        do {
+            let r = try JSONDecoder().decode(GQLResponse<T>.self, from: data)
+            if let d = r.data { return d }
+        } catch {
+            logFail(op, query, "Decode error: \(error)", data, status: nil)
+            throw AppError("Unexpected response for \(op): \(shortDecodeError(error)). Details are in Settings → Logs.")
         }
-        let d = obj["data"]
-        if d == nil || d is NSNull {
-            if let errs = obj["errors"] as? [[String: Any]], let m = errs.first?["message"] as? String {
-                throw AppError(m)
-            }
-            throw AppError("Empty response from the server.")
+        logFail(op, query, "Empty data", data, status: nil)
+        throw AppError("Empty response for \(op).")
+    }
+
+    private func gqlJSON(_ op: String, _ query: String) async throws -> [String: Any] {
+        let data = try await send(op, query)
+        let obj = try envelope(op, query, data)
+        return (obj["data"] as? [String: Any]) ?? [:]
+    }
+
+    private func shortDecodeError(_ e: Error) -> String {
+        guard let de = e as? DecodingError else { return e.localizedDescription }
+        switch de {
+        case .keyNotFound(let k, _): return "missing field “\(k.stringValue)”"
+        case .typeMismatch(_, let c), .valueNotFound(_, let c):
+            return "wrong value at " + c.codingPath.map { $0.stringValue }.joined(separator: ".")
+        case .dataCorrupted: return "corrupted data"
+        @unknown default: return "decode error"
         }
-        return (d as? [String: Any]) ?? [:]
     }
 
     func sources() async throws -> [SMSource] {
-        let d = try await gql("query { sources { nodes { id name lang displayName iconUrl } } }", as: SMSourcesData.self)
+        let d = try await gql("sources", "query { sources { nodes { id name lang displayName iconUrl } } }", as: SMSourcesData.self)
         return d.sources.nodes
+    }
+
+    /// Wersja serwera (zapytanie pomocnicze – jeśli nie działa, zwraca nil).
+    func about() async -> String? {
+        guard let data = try? await gqlJSON("aboutServer", "query { aboutServer { name version buildType } }"),
+              let a = data["aboutServer"] as? [String: Any] else { return nil }
+        let name = a["name"] as? String ?? "Suwayomi"
+        let version = a["version"] as? String ?? "?"
+        let build = a["buildType"] as? String ?? ""
+        return "\(name) \(version) \(build)".trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: listing
@@ -198,12 +246,12 @@ final class SuwayomiEngine: SourceEngine {
             // Suwayomi stosuje filtry tylko przy wyszukiwaniu (SEARCH)
             var input: [String: Any] = ["source": sourceId, "type": "SEARCH", "page": page, "filters": changes]
             if let q = query, !q.isEmpty { input["query"] = q }
-            d = try await gql("mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id title thumbnailUrl author description } } }",
+            d = try await gql("fetchSourceManga", "mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id title thumbnailUrl author description } } }",
                               variables: ["input": input], as: SMListData.self)
         } else {
             var input = "source:\(lit(sourceId)), type:\(type), page:\(page)"
             if let q = query { input += ", query:\(lit(q))" }
-            d = try await gql("mutation { fetchSourceManga(input:{\(input)}) { hasNextPage mangas { id title thumbnailUrl author description } } }",
+            d = try await gql("fetchSourceManga", "mutation { fetchSourceManga(input:{\(input)}) { hasNextPage mangas { id title thumbnailUrl author description } } }",
                               as: SMListData.self)
         }
         return ListDTO(entries: d.fetchSourceManga.mangas.map(mangaToDTO), hasNext: d.fetchSourceManga.hasNextPage)
@@ -222,7 +270,7 @@ final class SuwayomiEngine: SourceEngine {
 
     func loadFilters() async throws -> [FilterDef] {
         let q = "query { source(id: \(lit(sourceId))) { filters { \(Self.leafFields) ... on GroupFilter { name filters { \(Self.leafFields) } } } } }"
-        let data = try await gqlJSON(q)
+        let data = try await gqlJSON("sourceFilters", q)
         guard let src = data["source"] as? [String: Any],
               let arr = src["filters"] as? [[String: Any]] else { return [] }
         return defs(from: arr, groupPos: nil, groupName: nil)
@@ -318,13 +366,13 @@ final class SuwayomiEngine: SourceEngine {
 
     func details(_ url: String) async throws -> EntryDTO {
         guard let id = Int(url) else { throw AppError("Bad manga id") }
-        let d = try await gql("query { manga(id: \(id)) { id title thumbnailUrl author description } }", as: SMMangaData.self)
+        let d = try await gql("manga", "query { manga(id: \(id)) { id title thumbnailUrl author description } }", as: SMMangaData.self)
         return mangaToDTO(d.manga)
     }
 
     func chapters(_ url: String) async throws -> [ChapterDTO] {
         guard let id = Int(url) else { throw AppError("Bad manga id") }
-        let d = try await gql("mutation { fetchChapters(input:{mangaId:\(id)}) { chapters { id name chapterNumber uploadDate sourceOrder } } }",
+        let d = try await gql("fetchChapters", "mutation { fetchChapters(input:{mangaId:\(id)}) { chapters { id name chapterNumber uploadDate sourceOrder } } }",
                               as: SMChaptersData.self)
         var list = d.fetchChapters.chapters
         // kolejność: od najstarszego do najnowszego
@@ -345,13 +393,14 @@ final class SuwayomiEngine: SourceEngine {
                 date = df.string(from: Date(timeIntervalSince1970: ms / 1000))
             }
             let name = c.name.isEmpty ? "Chapter \(c.chapterNumber ?? 0)" : c.name
-            return ChapterDTO(url: String(c.id), name: name, date: date)
+            let num = (c.chapterNumber ?? -1) >= 0 ? c.chapterNumber : nil
+            return ChapterDTO(url: String(c.id), name: name, date: date, number: num)
         }
     }
 
     func pages(_ url: String) async throws -> [String] {
         guard let id = Int(url) else { throw AppError("Bad chapter id") }
-        let d = try await gql("mutation { fetchChapterPages(input:{chapterId:\(id)}) { pages } }", as: SMPagesData.self)
+        let d = try await gql("fetchChapterPages", "mutation { fetchChapterPages(input:{chapterId:\(id)}) { pages } }", as: SMPagesData.self)
         return d.fetchChapterPages.pages.compactMap { absolute($0) }
     }
 
