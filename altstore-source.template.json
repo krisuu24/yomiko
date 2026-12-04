@@ -1,6 +1,6 @@
 {
   "name": "Yomiko",
-  "identifier": "com.example.yomiko.source",
+  "identifier": "com.krisuu24.yomiko.source",
   "subtitle": "Manga & novel reader",
   "description": "Yomiko builds by Krisuu24. Every build stays available under Versions.",
   "iconURL": "{{RAW}}/icon.png",
