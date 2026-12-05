@@ -1,0 +1,74 @@
+{
+  "name": "Yomiko",
+  "identifier": "com.krisuu24.yomiko.source",
+  "subtitle": "Manga & novel reader",
+  "description": "Yomiko builds by Krisuu24. Every build stays available under Versions.",
+  "iconURL": "https://raw.githubusercontent.com/krisuu24/yomiko/altstore/icon.png",
+  "website": "https://github.com/krisuu24/yomiko",
+  "tintColor": "E60012",
+  "apps": [
+    {
+      "name": "Yomiko",
+      "bundleIdentifier": "com.krisuu24.yomiko",
+      "developerName": "Krisuu24",
+      "subtitle": "Manga & novel reader",
+      "localizedDescription": "Manga and novel reader with installable sources, repositories, Suwayomi support, offline downloads and built-in translation.",
+      "iconURL": "https://raw.githubusercontent.com/krisuu24/yomiko/altstore/icon.png",
+      "tintColor": "E60012",
+      "screenshotURLs": [],
+      "versions": [
+        {
+          "version": "1.0.9",
+          "buildVersion": "9",
+          "date": "2026-12-05T06:40:03Z",
+          "localizedDescription": "**Full Changelog**: https://github.com/krisuu24/yomiko/compare/v1.0.6...v1.0.9",
+          "downloadURL": "https://github.com/krisuu24/yomiko/releases/download/v1.0.9/Yomiko-1.0.9-ios.ipa",
+          "size": 4641381,
+          "minOSVersion": "16.0"
+        },
+        {
+          "version": "1.0.8",
+          "buildVersion": "8",
+          "date": "2026-12-04T06:13:19Z",
+          "localizedDescription": "**Full Changelog**: https://github.com/krisuu24/yomiko/compare/v1.0.6...v1.0.8",
+          "downloadURL": "https://github.com/krisuu24/yomiko/releases/download/v1.0.8/Yomiko-1.0.8.ipa",
+          "size": 4512476,
+          "minOSVersion": "16.0"
+        },
+        {
+          "version": "1.0.6",
+          "buildVersion": "6",
+          "date": "2026-12-04T05:53:06Z",
+          "localizedDescription": "**Full Changelog**: https://github.com/krisuu24/yomiko/compare/v1.0.4...v1.0.6",
+          "downloadURL": "https://github.com/krisuu24/yomiko/releases/download/v1.0.6/Yomiko-1.0.6.ipa",
+          "size": 4512476,
+          "minOSVersion": "16.0"
+        },
+        {
+          "version": "1.0.4",
+          "buildVersion": "4",
+          "date": "2026-12-03T10:10:55Z",
+          "localizedDescription": "**Full Changelog**: https://github.com/krisuu24/yomiko/compare/v1.0.3...v1.0.4",
+          "downloadURL": "https://github.com/krisuu24/yomiko/releases/download/v1.0.4/Yomiko-1.0.4.ipa",
+          "size": 4093521,
+          "minOSVersion": "16.0"
+        },
+        {
+          "version": "1.0.3",
+          "buildVersion": "3",
+          "date": "2026-12-03T05:34:38Z",
+          "localizedDescription": "**Full Changelog**: https://github.com/krisuu24/yomiko/compare/latest...v1.0.3",
+          "downloadURL": "https://github.com/krisuu24/yomiko/releases/download/v1.0.3/Yomiko-1.0.3.ipa",
+          "size": 4038549,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "version": "1.0.9",
+      "versionDate": "2026-12-05",
+      "versionDescription": "**Full Changelog**: https://github.com/krisuu24/yomiko/compare/v1.0.6...v1.0.9",
+      "downloadURL": "https://github.com/krisuu24/yomiko/releases/download/v1.0.9/Yomiko-1.0.9-ios.ipa",
+      "size": 4641381
+    }
+  ],
+  "news": []
+}
