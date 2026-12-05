@@ -10,7 +10,9 @@ Autor: **Krisuu24**.
 3. W AltStore: **Browse → Sources → „+”** i wklej
    `https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json`
    (podstaw swoje `USER/REPO`). Otwórz **Yomiko → Versions** i zainstaluj najnowszą albo dowolną starszą wersję – każdy build zostaje dostępny.
-4. Bez źródła: pobierz `Yomiko-x.y.z.ipa` z **Releases**, zapisz w Plikach i dodaj przez AltStore → *My Apps → „+”*.
+4. Bez źródła: pobierz `Yomiko-x.y.z-ios.ipa` z **Releases**, zapisz w Plikach i dodaj przez AltStore → *My Apps → „+”*.
+
+**Uwaga: identyfikator aplikacji zmienił się na `com.krisuu24.yomiko`** – iOS traktuje to jako nową aplikację (puste dane). Przed przejściem wyeksportuj kopię w starej wersji (*Settings → Backup → Export*) i zaimportuj ją w nowej, potem zainstaluj ponownie źródła i połącz Suwayomi.
 
 Podpis darmowego Apple ID ważny jest **7 dni** (AltStore odświeża go sam, gdy AltServer działa w tej samej sieci Wi‑Fi). **SideStore** powinien działać z tym samym adresem źródła – jeszcze nie testowane.
 
@@ -19,6 +21,8 @@ Podpis darmowego Apple ID ważny jest **7 dni** (AltStore odświeża go sam, gdy
 - **Suwayomi (rozszerzenia Mihon):** zainstaluj Suwayomi-Server (Java) na PC/serwerze, w jego panelu WWW (domyślnie `http://HOST:4567`) dodaj repozytorium rozszerzeń (np. Keiyoushi) i zainstaluj rozszerzenia. W Yomiko: **Settings → Suwayomi → Connect**, wpisz adres (i login, jeśli włączone jest basic auth), sprawdź *Test connection*. Źródła pojawią się w Browse pod „Suwayomi”. Poza domem użyj VPN (np. Tailscale) albo HTTPS z hasłem.
 - **Czytnik:** tryb *Scroll* (domyślnie) albo *Tap left / right* (kliknięcie po prawej = dalej, po lewej = wstecz; wysokie strony najpierw się przewijają); środek ekranu pokazuje / chowa menu; zoom szczypaniem lub dwukrotnym dotknięciem; licznik stron (np. 3 / 25); zapamiętywana jest strona i miejsce na stronie.
 - **Search:** języki przypięte szukają od razu, pozostałe dopiero po rozwinięciu; źródła z błędem są na dole z pełnym tekstem błędu.
+- **Library:** katalogi (kolekcje) w bibliotece, historia czytania (Settings → History), tryb czytania per katalog / tytuł (Scroll, Tap, *Per page* = jeden wyśrodkowany obraz na ekranie).
+- **Udostępnianie:** *Share link* przy tytule i repozytorium; własna strona `/yomiko/` przekierowuje na `yomiko://` (patrz `docs/SHARING.md`, konfiguracja nginx w `server/yomiko-share/`).
 - **Settings → Backup:** eksport / import własnego formatu `.yomiko` oraz import kopii Mihon (`.tachibk`) przez Suwayomi.
 - **Settings → Logs:** każdy błąd z danymi technicznymi; *Share report* tworzy raport do wklejenia w czacie.
 

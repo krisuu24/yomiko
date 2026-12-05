@@ -390,7 +390,7 @@ final class JSEngine {
             var d = "source: \(label)\nmethod: \(name)\nargs: \(String(describing: args).prefix(300))\ntype: \(isLN ? "LNReader plugin" : "Yomiko plugin")"
             if let le = lastError { d += "\nlast JS error: \(le)" }
             appLog("error", "source", source: label, operation: name, error.localizedDescription, details: d)
-            throw error
+            throw AppError(shortMessage(error.localizedDescription) + " " + checkLogsHint, detail: error.localizedDescription)
         }
     }
 

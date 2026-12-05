@@ -13,6 +13,18 @@ struct RootView: View {
                 .badge(downloads.jobs.count)
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
         }
+        .sheet(item: $store.pendingOpen) { p in
+            NavigationStack {
+                DetailView(entry: p.entry, type: p.type)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { store.pendingOpen = nil }
+                        }
+                    }
+            }
+            .environmentObject(store)
+            .environmentObject(downloads)
+        }
         .alert("Yomiko", isPresented: Binding(get: { store.message != nil },
                                                set: { if !$0 { store.message = nil } })) {
             Button("OK", role: .cancel) {}
@@ -41,19 +53,73 @@ struct LibraryContent: View {
     @Environment(\.dismissSearch) var dismissSearch
     let query: String
     @State var askUnread = false
+    @State var selected: String? = nil          // nil = All, "none" = bez katalogu, inaczej id katalogu
+    @State var pickerFor: LibraryItem?
+    @State var showManager = false
+    @State var newCollection = ""
+    @State var showNew = false
     let columns = [GridItem(.adaptive(minimum: 105), spacing: 10)]
 
     var items: [LibraryItem] {
+        var list = store.library
+        if let sel = selected {
+            if sel == "none" { list = list.filter { ($0.collections ?? []).isEmpty } }
+            else { list = list.filter { $0.collections?.contains(sel) ?? false } }
+        }
         let q = query.trimmingCharacters(in: .whitespaces)
-        if q.isEmpty { return store.library }
-        return store.library.filter {
+        if q.isEmpty { return list }
+        return list.filter {
             $0.entry.title.localizedCaseInsensitiveContains(q) ||
             ($0.entry.author ?? "").localizedCaseInsensitiveContains(q)
         }
     }
 
+    func chip(_ title: String, _ key: String?, count: Int) -> some View {
+        Button {
+            selected = key
+        } label: {
+            Text("\(title) \(count)")
+                .font(.subheadline)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(selected == key ? Color.accentColor : Color.gray.opacity(0.25))
+                .foregroundColor(selected == key ? .white : .primary)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip("All", nil, count: store.library.count)
+                ForEach(store.collections) { c in
+                    chip(c.name, c.id, count: store.library.filter { $0.collections?.contains(c.id) ?? false }.count)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                if selected == c.id { selected = nil }
+                                store.deleteCollection(c.id)
+                            } label: { Label("Delete collection", systemImage: "trash") }
+                        }
+                }
+                if !store.collections.isEmpty {
+                    chip("No collection", "none", count: store.library.filter { ($0.collections ?? []).isEmpty }.count)
+                }
+                Button { showNew = true } label: {
+                    Image(systemName: "plus")
+                        .padding(8)
+                        .background(Color.gray.opacity(0.25))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal)
+        }
+        .padding(.top, 6)
+    }
+
     var body: some View {
         ScrollView {
+            chips
             if store.library.isEmpty {
                 Text("Library is empty.\nInstall a source in Settings → Extensions, browse it and add a title.")
                     .multilineTextAlignment(.center).foregroundColor(.secondary).padding(40)
@@ -74,6 +140,9 @@ struct LibraryContent: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        Button { pickerFor = it } label: {
+                            Label("Collections & reading mode…", systemImage: "folder")
+                        }
                         Button {
                             store.setRead(it.id, urls: it.chapters.map { $0.url }, read: true)
                         } label: { Label("Mark all read", systemImage: "eye") }
@@ -98,6 +167,9 @@ struct LibraryContent: View {
                         Button { Task { await store.checkUpdates() } } label: {
                             Label("Check for updates", systemImage: "arrow.clockwise")
                         }
+                        Button { showManager = true } label: {
+                            Label("Manage collections", systemImage: "folder.badge.gearshape")
+                        }
                         Divider()
                         Button { store.setAllRead(true) } label: {
                             Label("Mark everything as read", systemImage: "eye")
@@ -113,6 +185,29 @@ struct LibraryContent: View {
                             isPresented: $askUnread, titleVisibility: .visible) {
             Button("Mark everything as unread", role: .destructive) { store.setAllRead(false) }
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(item: $pickerFor) { it in
+            CollectionPickerSheet(entry: it.entry).environmentObject(store)
+        }
+        .sheet(isPresented: $showManager) {
+            NavigationStack {
+                Form { CollectionsManagerView() }
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) { EditButton() }
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showManager = false } }
+                    }
+                    .navigationTitle("Collections")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+            .environmentObject(store)
+        }
+        .alert("New collection", isPresented: $showNew) {
+            TextField("Name", text: $newCollection)
+            Button("Create") {
+                if let c = store.addCollection(newCollection) { selected = c.id }
+                newCollection = ""
+            }
+            Button("Cancel", role: .cancel) { newCollection = "" }
         }
         .onDisappear { dismissSearch() }
     }

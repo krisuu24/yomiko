@@ -32,16 +32,27 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             clean build
 
+      - name: Verify bundle id and version
+        run: |
+          PLIST=build/Build/Products/Release-iphoneos/Yomiko.app/Info.plist
+          V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
+          B=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
+          ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST")
+          echo "IPA: id=$ID version=$V build=$B (expected $VERSION / ${{ github.run_number }})"
+          [ "$V" = "$VERSION" ] || { echo "::error::CFBundleShortVersionString ($V) does not match $VERSION"; exit 1; }
+          [ "$B" = "${{ github.run_number }}" ] || { echo "::error::CFBundleVersion ($B) does not match the run number"; exit 1; }
+          [ "$ID" = "com.krisuu24.yomiko" ] || { echo "::error::unexpected bundle identifier $ID"; exit 1; }
+
       - name: Package IPA
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Yomiko.app Payload/
-          zip -qr "Yomiko-$VERSION.ipa" Payload
+          zip -qr "Yomiko-$VERSION-ios.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: Yomiko-ipa
-          path: Yomiko-${{ env.VERSION }}.ipa
+          path: Yomiko-${{ env.VERSION }}-ios.ipa
 
       # Each build gets its own release (v1.0.N). Old releases are never touched or overwritten.
       - name: Create release
@@ -50,7 +61,7 @@ jobs:
           tag_name: v${{ env.VERSION }}
           name: Yomiko ${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
-          files: Yomiko-${{ env.VERSION }}.ipa
+          files: Yomiko-${{ env.VERSION }}-ios.ipa
           generate_release_notes: true
           make_latest: true
 

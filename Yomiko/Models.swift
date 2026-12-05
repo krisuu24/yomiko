@@ -6,8 +6,40 @@ enum SourceType: String, Codable, CaseIterable {
 
 struct AppError: LocalizedError {
     let message: String
-    init(_ m: String) { message = m }
+    /// pełny tekst błędu (do dziennika / rozwijanej listy); `message` jest krótki
+    var detail: String?
+    init(_ m: String, detail: String? = nil) {
+        message = m
+        self.detail = detail
+    }
     var errorDescription: String? { message }
+}
+
+/// Pierwsza linia komunikatu, przycięta – do prostych błędów w interfejsie.
+func shortMessage(_ s: String, max: Int = 110) -> String {
+    let first = s.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? s
+    let t = first.trimmingCharacters(in: .whitespaces)
+    return t.count > max ? String(t.prefix(max)) + "…" : t
+}
+
+let checkLogsHint = "Check Settings → Logs."
+
+/// Katalog (kolekcja) w bibliotece.
+struct LibraryCollection: Codable, Identifiable, Hashable {
+    var id: String = UUID().uuidString
+    var name: String
+}
+
+/// Wpis historii czytania (jeden na rozdział, najnowszy pierwszy).
+struct HistoryItem: Codable, Identifiable {
+    var entry: Entry
+    var type: SourceType
+    var chapterURL: String
+    var chapterName: String
+    var date: Date
+    var page: Int?
+    var total: Int?
+    var id: String { entry.id + "||" + chapterURL }
 }
 
 struct Repo: Codable, Identifiable, Hashable {
@@ -37,6 +69,7 @@ struct InstalledSource: Codable, Identifiable, Hashable {
     var iconUrl: String?
     var site: String?
     var origin: String?
+    var repoURL: String? = nil
 }
 
 struct Entry: Codable, Identifiable, Hashable {
@@ -84,6 +117,7 @@ struct LibraryItem: Codable, Identifiable {
     var read: Set<String>
     var downloaded: Set<String>
     var fresh: Set<String>? = nil      // rozdziały dodane od ostatniego wejścia (znacznik NEW)
+    var collections: Set<String>? = nil // id katalogów, do których należy tytuł
     var id: String { entry.id }
 }
 
@@ -101,6 +135,13 @@ func stableHash(_ s: String) -> String {
     var h: UInt64 = 14695981039346656037
     for b in s.utf8 { h ^= UInt64(b); h = h &* 1099511628211 }
     return String(h, radix: 16)
+}
+
+/// Tytuł otwarty z linku `yomiko://open?...` (udostępnionego przez innego użytkownika).
+struct PendingOpen: Identifiable {
+    let id = UUID()
+    let entry: Entry
+    let type: SourceType
 }
 
 // MARK: - language helper

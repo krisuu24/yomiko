@@ -3,6 +3,8 @@ import SwiftUI
 enum SettingsTab: String, CaseIterable, Identifiable {
     case extensions = "Extensions"
     case suwayomi = "Suwayomi"
+    case library = "Library"
+    case history = "History"
     case reader = "Reader"
     case backup = "Backup"
     case logs = "Logs"
@@ -12,6 +14,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .extensions: return "puzzlepiece.extension"
         case .suwayomi: return "server.rack"
+        case .library: return "folder"
+        case .history: return "clock.arrow.circlepath"
         case .reader: return "book"
         case .backup: return "externaldrive"
         case .logs: return "exclamationmark.bubble"
@@ -49,6 +53,8 @@ struct SettingsView: View {
                     switch tab {
                     case .extensions: ExtensionsPane()
                     case .suwayomi: SuwayomiPane()
+                    case .library: LibraryPane()
+                    case .history: HistoryPane()
                     case .reader: ReaderPane()
                     case .backup: BackupPane()
                     case .logs: LogsPane()

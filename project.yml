@@ -1,6 +1,6 @@
 name: Yomiko
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: com.krisuu24
   deploymentTarget:
     iOS: "16.0"
 packages:
@@ -16,7 +16,7 @@ targets:
       - package: SwiftSoup
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.yomiko
+        PRODUCT_BUNDLE_IDENTIFIER: com.krisuu24.yomiko
         SWIFT_VERSION: "5.0"
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -27,6 +27,8 @@ targets:
       path: Yomiko/Info.plist
       properties:
         CFBundleDisplayName: Yomiko
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UIUserInterfaceStyle: Dark
         UIFileSharingEnabled: true

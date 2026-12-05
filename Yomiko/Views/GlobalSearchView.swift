@@ -4,6 +4,7 @@ struct SearchResult: Identifiable {
     let source: InstalledSource
     var entries: [Entry] = []
     var error: String? = nil
+    var errorDetail: String? = nil
     var done = false
     var id: String { source.id }
 }
@@ -104,11 +105,11 @@ struct GlobalSearchView: View {
                             DisclosureGroup {
                                 ForEach(failed) { r in
                                     DisclosureGroup {
-                                        Text(r.error ?? "")
+                                        Text(r.errorDetail ?? r.error ?? "")
                                             .font(.footnote.monospaced())
                                             .textSelection(.enabled)
                                         Button {
-                                            UIPasteboard.general.string = "\(r.source.name) (\(r.source.id)): \(r.error ?? "")"
+                                            UIPasteboard.general.string = "\(r.source.name) (\(r.source.id)): \(r.errorDetail ?? r.error ?? "")"
                                         } label: { Label("Copy error", systemImage: "doc.on.doc") }
                                     } label: {
                                         VStack(alignment: .leading) {
@@ -211,7 +212,7 @@ struct GlobalSearchView: View {
     }
 
     func runBatch(_ srcs: [InstalledSource], _ q: String, _ g: Int, _ engines: [String: SourceEngine]) async {
-        await withTaskGroup(of: (String, [Entry], String?).self) { group in
+        await withTaskGroup(of: (String, [Entry], String?, String?).self) { group in
             var iterator = srcs.makeIterator()
             for _ in 0..<min(5, srcs.count) {
                 if let s = iterator.next() {
@@ -219,10 +220,11 @@ struct GlobalSearchView: View {
                     group.addTask { await GlobalSearchView.searchOne(s, q, eng) }
                 }
             }
-            while let (id, entries, err) = await group.next() {
+            while let (id, entries, err, detail) = await group.next() {
                 if g == gen {
                     results[id]?.entries = entries
                     results[id]?.error = err
+                    results[id]?.errorDetail = detail
                     results[id]?.done = true
                 }
                 if let s = iterator.next() {
@@ -233,17 +235,19 @@ struct GlobalSearchView: View {
         }
     }
 
-    static func searchOne(_ s: InstalledSource, _ q: String, _ eng: SourceEngine?) async -> (String, [Entry], String?) {
-        guard let eng = eng else { return (s.id, [], "Source is not available (file missing or failed to load).") }
+    static func searchOne(_ s: InstalledSource, _ q: String, _ eng: SourceEngine?) async -> (String, [Entry], String?, String?) {
+        guard let eng = eng else {
+            return (s.id, [], "Source is not available. \(checkLogsHint)", "The source file is missing or failed to load.")
+        }
         do {
             let res = try await eng.search(q, 1, filters: [:])
             let entries = res.entries.prefix(15).map {
                 Entry(sourceId: s.id, url: $0.url ?? "", title: $0.title, cover: $0.cover,
                       author: $0.author, summary: $0.summary)
             }
-            return (s.id, Array(entries), nil)
+            return (s.id, Array(entries), nil, nil)
         } catch {
-            return (s.id, [], error.localizedDescription)
+            return (s.id, [], error.localizedDescription, (error as? AppError)?.detail)
         }
     }
 }

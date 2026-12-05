@@ -42,6 +42,12 @@ struct ExtensionsPane: View {
                         Text(r.name)
                         Text(r.url).font(.caption2).foregroundColor(.secondary).lineLimit(1)
                     }
+                    .contextMenu {
+                        if let link = store.shareLink(forRepo: r.url) {
+                            ShareLink(item: link) { Label("Share repository link", systemImage: "square.and.arrow.up") }
+                        }
+                        Button { UIPasteboard.general.string = r.url } label: { Label("Copy URL", systemImage: "doc.on.doc") }
+                    }
                 }
                 .onDelete { store.repos.remove(atOffsets: $0) }
                 Button("Add repository") { showAdd = true }

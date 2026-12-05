@@ -2,7 +2,22 @@
 
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
-## Unreleased – “Reader & Settings” update
+## Unreleased – “Collections & sharing” update
+### Added
+- **Collections** (catalogues) in the library: filter chips, assign a title to several collections (long-press a cover or title menu), rename / reorder / delete in *Settings → Library*.
+- **Reading history** in *Settings → History*, grouped by day, with page progress; swipe to remove, clear all.
+- **One page at a time** reading mode: a single image, centred and fitted to the screen, changed by tapping the sides or swiping (no sliding); zoom still works.
+- **Reading mode per title and per collection** (title > collection > global default).
+- **Share links**: *Share link* on a title and on a repository. With your own `/yomiko/` page (see `docs/SHARING.md`, nginx config and page included) links open straight in Yomiko; without it direct `yomiko://` links are shared. Opening a link for a missing source adds its repository and tells you what to install.
+- **Simple error messages** (e.g. “Unexpected response from the server (is this Suwayomi?) Check Settings → Logs.”); full text stays in Logs and in the opened entry of the failed-sources list in Search.
+- Friendly handling of Suwayomi “No chapters found” (falls back to chapters already stored on the server, otherwise explains that the source has none in its language).
+### Changed
+- **Bundle identifier is now `com.krisuu24.yomiko`** (export a backup from the old app first – iOS sees it as a new app).
+- IPA files are named `Yomiko-1.0.N-ios.ipa`.
+### Fixed
+- AltStore “version doesn't match” error: the IPA's `Info.plist` now carries the release version and build number, and the workflow verifies bundle id, version and build before publishing.
+
+## 1.0.8 – “Reader & Settings” update
 ### Added
 - **Settings tab** (replaces Extensions) with sections: *Extensions · Suwayomi · Reader · Backup · Logs · About*.
 - **Logs**: every Suwayomi, source, download, import and translation error is recorded with request, response snippet and source; share or copy a full diagnostic report.

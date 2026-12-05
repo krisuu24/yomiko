@@ -9,6 +9,7 @@ struct DetailView: View {
     @State var chapters: [Chapter] = []
     @State var loading = false
     @State var error: String?
+    @State var showPicker = false
 
     var current: Entry { info ?? entry }
     var item: LibraryItem? { store.item(entry.id) }
@@ -83,6 +84,13 @@ struct DetailView: View {
                     Button { downloadUnread() } label: {
                         Label("Download unread", systemImage: "arrow.down.circle.dotted")
                     }
+                    Button {
+                        if item == nil { store.toggleLibrary(current, type: type, chapters: chapters) }
+                        showPicker = true
+                    } label: { Label("Collections & reading mode…", systemImage: "folder") }
+                    if let link = store.shareLink(for: current, type: type) {
+                        ShareLink(item: link) { Label("Share link", systemImage: "square.and.arrow.up") }
+                    }
                     Divider()
                     Button { markAll(true) } label: { Label("Mark all as read", systemImage: "eye") }
                     Button { markAll(false) } label: { Label("Mark all as unread", systemImage: "eye.slash") }
@@ -91,6 +99,9 @@ struct DetailView: View {
         }
         .task { await load() }
         .refreshable { await load() }
+        .sheet(isPresented: $showPicker) {
+            CollectionPickerSheet(entry: current).environmentObject(store)
+        }
     }
 
     @ViewBuilder

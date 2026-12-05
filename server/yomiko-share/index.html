@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Yomiko</title>
+  <link rel="icon" href="/yomiko/yomiko.png">
+  <link rel="stylesheet" href="/yomiko/style.css">
+</head>
+<body>
+<main>
+  <img class="logo" src="/yomiko/yomiko.png" alt="Yomiko">
+  <h1 id="heading">Yomiko</h1>
+  <p id="subtitle" class="muted">Manga &amp; novel reader for iOS</p>
+
+  <section id="card" class="card" hidden>
+    <div id="cardTitle" class="cardTitle"></div>
+    <div id="cardMeta" class="muted"></div>
+    <a id="openBtn" class="btn" href="#">Open in Yomiko</a>
+    <button id="copyBtn" class="btn alt" type="button">Copy link</button>
+    <p id="hint" class="muted small"></p>
+  </section>
+
+  <section id="error" class="card err" hidden></section>
+
+  <section id="getApp" class="card">
+    <h2>Don’t have Yomiko yet?</h2>
+    <p class="small">Yomiko is installed with <b>AltStore</b>. Add the Yomiko source to AltStore, then install the app:</p>
+    <a id="altBtn" class="btn" href="#">Add source to AltStore</a>
+    <a id="relBtn" class="btn alt" href="#">All builds (IPA)</a>
+    <ol class="small">
+      <li>Install AltServer on your computer and AltStore on the iPhone (altstore.io).</li>
+      <li>Tap <i>Add source to AltStore</i> (or paste the source URL in AltStore → Browse → Sources).</li>
+      <li>Install <b>Yomiko</b>, then come back and tap the link again.</li>
+    </ol>
+  </section>
+  <p class="muted small">Yomiko · by Krisuu24</p>
+</main>
+<script src="/yomiko/app.js"></script>
+</body>
+</html>

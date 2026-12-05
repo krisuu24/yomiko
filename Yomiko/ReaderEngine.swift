@@ -3,8 +3,9 @@ import UIKit
 import ImageIO
 
 enum ReaderMode: String {
-    case scroll
-    case tap
+    case scroll    // ciągłe przewijanie
+    case tap       // przewijanie + kliknięcie lewo/prawo przeskakuje do kolejnego obrazu
+    case paged     // jeden obraz na ekranie, wyśrodkowany, bez przesuwania
 }
 
 // MARK: - Image probing / loading
@@ -117,6 +118,21 @@ final class PageCell: UIView {
     var loaded = false
     var boxes: [OCRBox] = []
     private var overlays: [UILabel] = []
+    var fit = false {
+        didSet {
+            imageView.contentMode = fit ? .scaleAspectFit : .scaleToFill
+            setNeedsLayout()
+        }
+    }
+
+    /// Prostokąt, który faktycznie zajmuje obraz (przy trybie „fit” jest wyśrodkowany).
+    private var displayRect: CGRect {
+        guard fit, let img = imageView.image, img.size.width > 0, img.size.height > 0 else { return bounds }
+        let s = min(bounds.width / img.size.width, bounds.height / img.size.height)
+        let w = img.size.width * s
+        let h = img.size.height * s
+        return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -141,11 +157,12 @@ final class PageCell: UIView {
         let cy = min(bounds.height / 2, 160)
         spinner.center = CGPoint(x: bounds.midX, y: cy)
         label.frame = CGRect(x: 12, y: cy + 28, width: max(0, bounds.width - 24), height: 40)
+        let d = displayRect
         for (i, l) in overlays.enumerated() where i < boxes.count {
             let r = boxes[i].rect
-            l.frame = CGRect(x: r.minX * bounds.width - 4, y: r.minY * bounds.height - 4,
-                             width: r.width * bounds.width + 8, height: r.height * bounds.height + 8)
-            l.font = .systemFont(ofSize: max(8, min(18, r.height * bounds.height * 0.4)))
+            l.frame = CGRect(x: d.minX + r.minX * d.width - 4, y: d.minY + r.minY * d.height - 4,
+                             width: r.width * d.width + 8, height: r.height * d.height + 8)
+            l.font = .systemFont(ofSize: max(8, min(18, r.height * d.height * 0.4)))
         }
     }
 
@@ -158,6 +175,7 @@ final class PageCell: UIView {
         imageView.image = img
         spinner.stopAnimating()
         label.text = nil
+        setNeedsLayout()
     }
 
     func reset() {
@@ -194,7 +212,9 @@ final class PageCell: UIView {
 // MARK: - The reader (UIScrollView based: stable layout, no jumps, pinch zoom, tap zones)
 
 final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-    var mode: ReaderMode = .scroll
+    var mode: ReaderMode = .scroll {
+        didSet { if oldValue != mode { modeChanged() } }
+    }
     var rtl = false
     var onPage: ((Int, Double) -> Void)?
     var onTap: (() -> Void)?
@@ -234,6 +254,12 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
         let single = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         single.require(toFail: dbl)
         addGestureRecognizer(single)
+        for dir in [UISwipeGestureRecognizer.Direction.left, .right] {
+            let sw = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
+            sw.direction = dir
+            sw.delegate = self
+            addGestureRecognizer(sw)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -253,6 +279,8 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
             return c
         }
         zoom = 1
+        for c in cells { c.fit = (mode == .paged) }
+        updateScrollEnabled()
         lastReport = (-1, -1)
         pendingStart = (min(max(0, start.0), max(0, newURLs.count - 1)), min(max(0, start.1), 1))
         needsInitialLayout = true
@@ -294,13 +322,14 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
             relayout(keepAnchor: false)
             let p = pendingStart
             let f = cells[p.page].frame
-            let y = f.minY + CGFloat(p.frac) * f.height - bounds.height * 0.4
+            let y = mode == .paged ? f.minY : f.minY + CGFloat(p.frac) * f.height - bounds.height * 0.4
             contentOffset = CGPoint(x: 0, y: max(0, y))
             clampOffset()
             queueProbes(around: p.page)
             updateVisible()
             reportPage()
-        } else if abs(contentSize.width - bounds.width * zoom) > 1 {
+        } else if abs(contentSize.width - bounds.width * zoom) > 1
+                    || (mode == .paged && abs((cells.first?.frame.height ?? 0) - bounds.height * zoom) > 1) {
             relayout(keepAnchor: true)       // obrót ekranu itp.
             updateVisible()
         }
@@ -336,7 +365,7 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
         let est = estimate
         var y: CGFloat = 0
         for i in cells.indices {
-            let h = (w * (ratios[i] ?? est)).rounded()
+            let h = mode == .paged ? (bounds.height * zoom).rounded() : (w * (ratios[i] ?? est)).rounded()
             cells[i].frame = CGRect(x: 0, y: y, width: w, height: h)
             y += h
         }
@@ -518,26 +547,82 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
         let ratio = nz / zoom
         let ox = (contentOffset.x + loc.x) * ratio - loc.x
         let oy = (contentOffset.y + loc.y) * ratio - loc.y
+        let pg = currentPageIndex()
         zoom = nz
         relayout(keepAnchor: false)
-        contentOffset = CGPoint(x: ox, y: oy)
+        if mode == .paged && nz <= 1.01 {
+            contentOffset = CGPoint(x: 0, y: cells[pg].frame.minY)
+        } else {
+            contentOffset = CGPoint(x: ox, y: oy)
+        }
         clampOffset()
+        updateScrollEnabled()
         updateVisible()
         reportPage()
     }
 
     @objc private func handleTap(_ g: UITapGestureRecognizer) {
         let p = viewLocation(g)
-        guard mode == .tap else { onTap?(); return }
         let third = bounds.width / 3
-        if p.x < third {
-            rtl ? stepForward() : stepBackward()
-        } else if p.x > third * 2 {
-            rtl ? stepBackward() : stepForward()
-        } else {
+        switch mode {
+        case .scroll:
             onTap?()
+        case .tap:
+            if p.x < third { rtl ? stepForward() : stepBackward() }
+            else if p.x > third * 2 { rtl ? stepBackward() : stepForward() }
+            else { onTap?() }
+        case .paged:
+            if zoom > 1.01 { onTap?(); return }
+            if p.x < third { rtl ? nextPage() : prevPage() }
+            else if p.x > third * 2 { rtl ? prevPage() : nextPage() }
+            else { onTap?() }
         }
     }
+
+    @objc private func handleSwipe(_ g: UISwipeGestureRecognizer) {
+        guard mode == .paged, zoom <= 1.01 else { return }
+        let forward = (g.direction == .left) != rtl      // przesunięcie w lewo = następna strona (LTR)
+        if forward { nextPage() } else { prevPage() }
+    }
+
+    // MARK: paged mode helpers
+
+    private func currentPageIndex() -> Int {
+        guard !cells.isEmpty else { return 0 }
+        let y = max(0, contentOffset.y) + bounds.height * 0.4
+        return pageIndex(atY: min(y, max(0, contentSize.height - 1)))
+    }
+
+    private func updateScrollEnabled() {
+        isScrollEnabled = (mode != .paged) || zoom > 1.01
+        showsVerticalScrollIndicator = mode != .paged
+    }
+
+    private func modeChanged() {
+        updateScrollEnabled()
+        guard !cells.isEmpty, bounds.width > 0 else {
+            for c in cells { c.fit = (mode == .paged) }
+            return
+        }
+        let pg = currentPageIndex()
+        zoom = 1
+        for c in cells { c.fit = (mode == .paged) }
+        relayout(keepAnchor: false)
+        contentOffset = CGPoint(x: 0, y: cells[pg].frame.minY)
+        clampOffset()
+        updateScrollEnabled()
+        updateVisible()
+        reportPage()
+    }
+
+    private func goToPage(_ i: Int) {
+        guard cells.indices.contains(i) else { return }
+        onScrollBegan?()
+        setContentOffset(CGPoint(x: 0, y: cells[i].frame.minY), animated: false)
+    }
+
+    private func nextPage() { goToPage(currentPageIndex() + 1) }
+    private func prevPage() { goToPage(currentPageIndex() - 1) }
 
     private func scrollY(to y: CGFloat) {
         let maxY = max(0, contentSize.height - bounds.height)

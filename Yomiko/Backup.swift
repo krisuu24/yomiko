@@ -13,6 +13,9 @@ struct YomikoBackup: Codable {
     var sources: [InstalledSource]
     var favoriteSources: [String]
     var pinnedLangs: [String]
+    var collections: [LibraryCollection]? = nil
+    var readerOverrides: [String: String]? = nil
+    var history: [HistoryItem]? = nil
 }
 
 struct BackupDocument: FileDocument {
@@ -46,6 +49,9 @@ extension Store {
             sources: installed,
             favoriteSources: Array(favoriteSources).sorted(),
             pinnedLangs: pinnedLangs)
+        b.collections = collections
+        b.readerOverrides = readerOverrides
+        b.history = history
         b.app = "Yomiko \(info?["CFBundleShortVersionString"] as? String ?? "?")"
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys]
@@ -84,6 +90,14 @@ extension Store {
         for r in b.repos where !repos.contains(where: { $0.url == r.url }) { repos.append(r) }
         favoriteSources.formUnion(b.favoriteSources)
         for l in b.pinnedLangs where !pinnedLangs.contains(l) { pinnedLangs.append(l) }
+        for c in b.collections ?? [] where !collections.contains(where: { $0.id == c.id }) { collections.append(c) }
+        for (k, v) in b.readerOverrides ?? [:] where readerOverrides[k] == nil { readerOverrides[k] = v }
+        if let h = b.history {
+            let have = Set(history.map { $0.id })
+            history = (history + h.filter { !have.contains($0.id) }).sorted { $0.date > $1.date }
+            if history.count > 400 { history.removeLast(history.count - 400) }
+            flushHistory()
+        }
 
         let missing = b.sources.filter { s in
             (s.origin ?? "") != "Suwayomi" && !installed.contains(where: { $0.id == s.id })

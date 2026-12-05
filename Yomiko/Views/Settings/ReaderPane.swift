@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ReaderPane: View {
     @EnvironmentObject var store: Store
-    @AppStorage("readerMode") var readerMode = "scroll"
+    @AppStorage("readerMode") var readerMode = "scroll"      // scroll | tap | paged
     @AppStorage("readerRTL") var readerRTL = false
     @AppStorage("novelFontSize") var fontSize = 18.0
     @AppStorage("targetLang") var targetLang = "pl"
@@ -18,18 +18,19 @@ struct ReaderPane: View {
     var body: some View {
         Form {
             Section {
-                Picker("Reading mode", selection: $readerMode) {
+                Picker("Default reading mode", selection: $readerMode) {
                     Text("Scroll").tag("scroll")
-                    Text("Tap left / right").tag("tap")
+                    Text("Tap").tag("tap")
+                    Text("Per page").tag("paged")
                 }
                 .pickerStyle(.segmented)
-                if readerMode == "tap" {
-                    Toggle("Right-to-left (left tap = next page)", isOn: $readerRTL)
+                if readerMode != "scroll" {
+                    Toggle("Right-to-left (left tap / right swipe = next page)", isOn: $readerRTL)
                 }
             } header: {
                 Text("Manga / manhwa")
             } footer: {
-                Text("Scroll: swipe through the chapter. Tap: tap the right side to go forward and the left side to go back (tall pages are scrolled first, then the next image opens); tap the middle to show or hide the menu. Pinch or double-tap to zoom. Your position (page and place on the page) is saved per chapter.")
+                Text("Scroll: swipe through the chapter. Tap: like scroll, but tapping the right side goes forward and the left side back (tall pages scroll first, then the next image opens). Per page: only one image is shown, centred and fitted to the screen – tap the sides or swipe to change it. In every mode: tap the middle to show or hide the menu, pinch or double-tap to zoom. Your position is saved per chapter. A collection or a single title can override this (Library → Collections & reading mode).")
             }
 
             Section("Novels") {

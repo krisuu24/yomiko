@@ -19,7 +19,6 @@ struct ReaderView: View {
     @AppStorage("novelFontSize") var fontSize = 18.0
 
     // ustawienia czytnika
-    @AppStorage("readerMode") var readerMode = "scroll"      // scroll | tap
     @AppStorage("readerRTL") var readerRTL = false
 
     // pozycja (manga)
@@ -58,7 +57,13 @@ struct ReaderView: View {
         if showTranslated, let t = translated { return t }
         return paragraphs
     }
-    var mode: ReaderMode { ReaderMode(rawValue: readerMode) ?? .scroll }
+    /// tryb czytania: tytuł > katalog > ustawienie globalne
+    var mode: ReaderMode { ReaderMode(rawValue: store.readerMode(for: entry)) ?? .scroll }
+
+    var titleModeBinding: Binding<String> {
+        Binding(get: { store.readerOverrides["t:" + entry.id] ?? "" },
+                set: { store.setReaderOverride("t:" + entry.id, $0.isEmpty ? nil : $0) })
+    }
 
     var body: some View {
         Group {
@@ -105,9 +110,11 @@ struct ReaderView: View {
                         Button("Larger text") { fontSize = min(fontSize + 2, 36) }
                         Button("Smaller text") { fontSize = max(fontSize - 2, 12) }
                     } else {
-                        Picker("Reading mode", selection: $readerMode) {
+                        Picker("Reading mode (this title)", selection: titleModeBinding) {
+                            Text("Default").tag("")
                             Text("Scroll").tag("scroll")
                             Text("Tap left / right").tag("tap")
+                            Text("One page at a time").tag("paged")
                         }
                     }
                     if #available(iOS 18.0, *) {
@@ -130,7 +137,10 @@ struct ReaderView: View {
             }
         }
         .task(id: index) { await load() }
-        .onDisappear { store.flushProgress() }
+        .onDisappear {
+            store.flushProgress()
+            store.flushHistory()
+        }
         .translator(texts: tTexts, target: targetLang, nonce: tNonce,
                     onDone: { finishTranslate($0) },
                     onError: { failTranslate($0) })
@@ -177,6 +187,7 @@ struct ReaderView: View {
         curPage = p
         guard !pages.isEmpty else { return }
         store.setProgress(entry.id, chapter.url, page: p, frac: f, total: pages.count)
+        store.touchHistory(entry, type, chapter, page: p + 1, total: pages.count)
         if p >= pages.count - 1, !readMarked {
             readMarked = true
             store.setRead(entry.id, urls: [chapter.url], read: true)
@@ -306,6 +317,7 @@ struct ReaderView: View {
                 }
                 curPage = startPage
                 pages = urls.enumerated().map { ReaderPage(id: $0.offset, url: $0.element) }
+                store.touchHistory(entry, type, chapter, page: startPage + 1, total: urls.count)
             } else {
                 var html = local ? store.localContent(entry, chapter) : nil
                 if html == nil {
@@ -314,6 +326,7 @@ struct ReaderView: View {
                 }
                 paragraphs = htmlToParagraphs(html ?? "")
                 store.setRead(entry.id, urls: [chapter.url], read: true)
+                store.touchHistory(entry, type, chapter, page: nil, total: nil)
             }
         } catch {
             self.error = error.localizedDescription

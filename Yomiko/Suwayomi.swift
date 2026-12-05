@@ -103,6 +103,10 @@ private struct SMChaptersData: Decodable {
     struct Inner: Decodable { var chapters: [SMChapter] }
     var fetchChapters: Inner
 }
+private struct SMChapterListData: Decodable {
+    struct Nodes: Decodable { var nodes: [SMChapter] }
+    var chapters: Nodes
+}
 private struct SMPagesData: Decodable {
     struct Inner: Decodable { var pages: [String] }
     var fetchChapterPages: Inner
@@ -157,7 +161,7 @@ final class SuwayomiEngine: SourceEngine {
             result = try await URLSession.shared.data(for: req)
         } catch {
             logFail(op, query, error.localizedDescription, nil, status: nil)
-            throw error
+            throw AppError("Can't reach the server. \(checkLogsHint)", detail: error.localizedDescription)
         }
         let (data, resp) = result
         let status = (resp as? HTTPURLResponse)?.statusCode
@@ -167,7 +171,7 @@ final class SuwayomiEngine: SourceEngine {
         }
         if let st = status, st >= 400 {
             logFail(op, query, "HTTP \(st)", data, status: st)
-            throw AppError("Server returned HTTP \(st) for \(op).")
+            throw AppError("Server returned HTTP \(st). \(checkLogsHint)", detail: "HTTP \(st) for \(op)\n\(snippet(data))")
         }
         return data
     }
@@ -176,12 +180,12 @@ final class SuwayomiEngine: SourceEngine {
     private func envelope(_ op: String, _ query: String, _ data: Data) throws -> [String: Any] {
         guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             logFail(op, query, "Non-JSON response", data, status: nil)
-            throw AppError("The server did not return JSON for \(op). Check the address (it should point to Suwayomi, e.g. http://host:4567).")
+            throw AppError("Unexpected response from the server (is this Suwayomi?) \(checkLogsHint)", detail: "Non-JSON response for \(op):\n\(snippet(data))")
         }
         if let errs = obj["errors"] as? [[String: Any]], !errs.isEmpty {
             let msg = errs.compactMap { $0["message"] as? String }.joined(separator: " | ")
             logFail(op, query, msg.isEmpty ? "GraphQL error" : msg, data, status: nil)
-            throw AppError(msg.isEmpty ? "The server reported an error for \(op)." : msg)
+            throw AppError("Server error: \(shortMessage(msg.isEmpty ? op : msg)) \(checkLogsHint)", detail: msg)
         }
         return obj
     }
@@ -194,10 +198,10 @@ final class SuwayomiEngine: SourceEngine {
             if let d = r.data { return d }
         } catch {
             logFail(op, query, "Decode error: \(error)", data, status: nil)
-            throw AppError("Unexpected response for \(op): \(shortDecodeError(error)). Details are in Settings → Logs.")
+            throw AppError("Unexpected response from the server (is this Suwayomi?) \(checkLogsHint)", detail: "\(op): \(shortDecodeError(error))")
         }
         logFail(op, query, "Empty data", data, status: nil)
-        throw AppError("Empty response for \(op).")
+        throw AppError("Unexpected response from the server (is this Suwayomi?) \(checkLogsHint)", detail: "Empty data for \(op)")
     }
 
     private func gqlJSON(_ op: String, _ query: String) async throws -> [String: Any] {
@@ -372,9 +376,22 @@ final class SuwayomiEngine: SourceEngine {
 
     func chapters(_ url: String) async throws -> [ChapterDTO] {
         guard let id = Int(url) else { throw AppError("Bad manga id") }
-        let d = try await gql("fetchChapters", "mutation { fetchChapters(input:{mangaId:\(id)}) { chapters { id name chapterNumber uploadDate sourceOrder } } }",
-                              as: SMChaptersData.self)
-        var list = d.fetchChapters.chapters
+        var list: [SMChapter]
+        do {
+            let d = try await gql("fetchChapters", "mutation { fetchChapters(input:{mangaId:\(id)}) { chapters { id name chapterNumber uploadDate sourceOrder } } }",
+                                  as: SMChaptersData.self)
+            list = d.fetchChapters.chapters
+        } catch let e as AppError where (e.detail ?? e.message).contains("No chapters found") {
+            // źródło nie zwróciło rozdziałów (np. brak w języku tego źródła) – spróbuj tego, co serwer już ma
+            let cached = try? await gql("chapters", "query { chapters(condition: {mangaId: \(id)}) { nodes { id name chapterNumber uploadDate sourceOrder } } }",
+                                        as: SMChapterListData.self)
+            if let nodes = cached?.chapters.nodes, !nodes.isEmpty {
+                list = nodes
+            } else {
+                throw AppError("No chapters found for this title – the source has none in its language, or it was removed. Try the same source in another language. \(checkLogsHint)",
+                               detail: e.detail)
+            }
+        }
         // kolejność: od najstarszego do najnowszego
         if list.allSatisfy({ ($0.chapterNumber ?? -1) >= 0 }) {
             list.sort { a, b in

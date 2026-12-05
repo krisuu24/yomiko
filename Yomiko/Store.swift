@@ -8,6 +8,17 @@ final class Store: ObservableObject {
     @Published var library: [LibraryItem] = [] { didSet { Self.save(library, "library.json") } }
     @Published var message: String?
     @Published var updating = false
+    @Published var pendingOpen: PendingOpen? = nil
+    @Published var collections: [LibraryCollection] = [] {
+        didSet { Self.save(collections, "collections.json") }
+    }
+    /// Nadpisania trybu czytania: klucz "t:<id tytułu>" albo "c:<id katalogu>".
+    @Published var readerOverrides: [String: String] = [:] {
+        didSet { Self.save(readerOverrides, "reader_overrides.json") }
+    }
+    /// Historia czytania (nie publikowana; ekran historii odświeża się przy wejściu).
+    var history: [HistoryItem] = []
+    private var historySaveTask: Task<Void, Never>?
     /// Postęp czytania (nie publikowany, żeby przewijanie nie odświeżało całego UI).
     var progress: [String: ReadProgress] = [:]
     var chapterInfo: [String: ChapterInfo] = [:]
@@ -35,6 +46,9 @@ final class Store: ObservableObject {
         installed = Self.load("installed.json") ?? []
         library = Self.load("library.json") ?? []
         if let p: [String: ReadProgress] = Self.load("progress.json") { progress = p }
+        if let c: [LibraryCollection] = Self.load("collections.json") { collections = c }
+        if let o: [String: String] = Self.load("reader_overrides.json") { readerOverrides = o }
+        if let h: [HistoryItem] = Self.load("history.json") { history = h }
         if let ci: [String: ChapterInfo] = Self.load("chapter_info.json") { chapterInfo = ci }
         let favs: [String]? = Self.load("favorites.json")
         favoriteSources = Set(favs ?? [])
@@ -83,12 +97,76 @@ final class Store: ObservableObject {
     func handleURL(_ url: URL) {
         guard url.scheme == "yomiko" else { return }
         let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        if let repo = comps?.queryItems?.first(where: { $0.name == "url" })?.value {
+        func q(_ name: String) -> String? {
+            comps?.queryItems?.first(where: { $0.name == name })?.value
+        }
+        if url.host == "open" {
+            openShared(source: q("s"), entryURL: q("u"), title: q("n"), kind: q("k"), repo: q("r"))
+        } else if let repo = q("url") {
             Task {
                 do { try await addRepo(repo); message = "Repository added." }
                 catch { message = error.localizedDescription }
             }
         }
+    }
+
+    /// Otwiera tytuł z linku od innego użytkownika; jeśli brakuje źródła, dodaje repozytorium (o ile jest w linku).
+    private func openShared(source: String?, entryURL: String?, title: String?, kind: String?, repo: String?) {
+        guard let sid = source, let eurl = entryURL, !sid.isEmpty, !eurl.isEmpty else {
+            message = "This link is incomplete."
+            return
+        }
+        let name = (title?.isEmpty == false) ? title! : "this title"
+        if let src = installed.first(where: { $0.id == sid }) {
+            let entry = Entry(sourceId: sid, url: eurl, title: name, cover: nil, author: nil, summary: nil)
+            pendingOpen = PendingOpen(entry: entry, type: src.type)
+            return
+        }
+        if sid.hasPrefix("suwayomi:") {
+            message = "“\(name)” comes from a Suwayomi source (\(sid)). Connect to the same Suwayomi server (Settings → Suwayomi) and try the link again."
+            return
+        }
+        if let r = repo, !r.isEmpty {
+            Task {
+                _ = try? await addRepo(r)
+                message = "“\(name)” needs the source “\(sid)”. The repository was added – install the source in Settings → Extensions, then open the link again."
+            }
+        } else {
+            message = "“\(name)” needs the source “\(sid)”, which isn't installed. Install it in Settings → Extensions and open the link again."
+        }
+    }
+
+    // MARK: share links
+
+    private func encodeQuery(_ items: [(String, String)]) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return items.map { k, v in
+            "\(k)=\(v.addingPercentEncoding(withAllowedCharacters: allowed) ?? v)"
+        }.joined(separator: "&")
+    }
+
+    /// Adres strony udostępniania (Settings → Library → Sharing), np. https://example.com/yomiko
+    var shareBase: String {
+        (UserDefaults.standard.string(forKey: "shareBase") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func buildLink(page: String, deep: String, _ items: [(String, String)]) -> URL? {
+        let query = encodeQuery(items)
+        var base = shareBase
+        if base.isEmpty { return URL(string: "yomiko://\(deep)?\(query)") }
+        while base.hasSuffix("/") { base.removeLast() }
+        return URL(string: "\(base)/\(page)?\(query)")
+    }
+
+    func shareLink(for entry: Entry, type: SourceType) -> URL? {
+        var items: [(String, String)] = [("s", entry.sourceId), ("u", entry.url), ("n", entry.title), ("k", type.rawValue)]
+        if let r = installed.first(where: { $0.id == entry.sourceId })?.repoURL { items.append(("r", r)) }
+        return buildLink(page: "t", deep: "open", items)
+    }
+
+    func shareLink(forRepo url: String) -> URL? {
+        buildLink(page: "r", deep: "add-repo", [(shareBase.isEmpty ? "url" : "u", url)])
     }
 
     func install(_ r: RemoteSource, indexURL: String, repoName: String) async throws {
@@ -101,7 +179,7 @@ final class Store: ObservableObject {
         let isLN = code.contains("popularNovels")   // wtyczka w formacie LNReader
         let inst = InstalledSource(id: r.id, name: r.name, lang: r.lang, version: r.version,
                                    type: isLN ? .novel : (r.type ?? .manga),
-                                   iconUrl: absoluteIcon(r.iconUrl, base: base), site: r.site, origin: repoName)
+                                   iconUrl: absoluteIcon(r.iconUrl, base: base), site: r.site, origin: repoName, repoURL: indexURL)
         installed.removeAll { $0.id == r.id }
         installed.append(inst)
     }
@@ -221,6 +299,95 @@ final class Store: ObservableObject {
         }
         if let ci = chapterInfo[entry.id] { return (ci.count, ci.locked) }
         return nil
+    }
+
+    // MARK: collections (catalogues)
+
+    @discardableResult
+    func addCollection(_ name: String) -> LibraryCollection? {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return nil }
+        if let ex = collections.first(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame }) { return ex }
+        let c = LibraryCollection(name: n)
+        collections.append(c)
+        return c
+    }
+
+    func renameCollection(_ id: String, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, let i = collections.firstIndex(where: { $0.id == id }) else { return }
+        collections[i].name = n
+    }
+
+    func deleteCollection(_ id: String) {
+        collections.removeAll { $0.id == id }
+        library = library.map { item in
+            var it = item
+            if var s = it.collections {
+                s.remove(id)
+                it.collections = s.isEmpty ? nil : s
+            }
+            return it
+        }
+        readerOverrides.removeValue(forKey: "c:" + id)
+    }
+
+    func moveCollections(from: IndexSet, to: Int) {
+        collections.move(fromOffsets: from, toOffset: to)
+    }
+
+    func toggleCollection(_ itemId: String, _ cid: String) {
+        update(itemId) { it in
+            var s = it.collections ?? []
+            if s.contains(cid) { s.remove(cid) } else { s.insert(cid) }
+            it.collections = s.isEmpty ? nil : s
+        }
+    }
+
+    // MARK: reading mode (global default, per collection, per title)
+
+    /// scroll | tap | paged – tytuł > katalog > ustawienie globalne
+    func readerMode(for entry: Entry) -> String {
+        if let o = readerOverrides["t:" + entry.id] { return o }
+        if let ids = item(entry.id)?.collections {
+            for c in collections where ids.contains(c.id) {
+                if let o = readerOverrides["c:" + c.id] { return o }
+            }
+        }
+        return UserDefaults.standard.string(forKey: "readerMode") ?? "scroll"
+    }
+
+    func setReaderOverride(_ key: String, _ value: String?) {
+        if let v = value, !v.isEmpty { readerOverrides[key] = v } else { readerOverrides.removeValue(forKey: key) }
+    }
+
+    // MARK: history
+
+    func touchHistory(_ entry: Entry, _ type: SourceType, _ chapter: Chapter, page: Int?, total: Int?) {
+        let h = HistoryItem(entry: entry, type: type, chapterURL: chapter.url, chapterName: chapter.name,
+                            date: Date(), page: page, total: total)
+        history.removeAll { $0.id == h.id }
+        history.insert(h, at: 0)
+        if history.count > 400 { history.removeLast(history.count - 400) }
+        historySaveTask?.cancel()
+        historySaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !Task.isCancelled { self?.flushHistory() }
+        }
+    }
+
+    func removeHistory(_ id: String) {
+        history.removeAll { $0.id == id }
+        flushHistory()
+    }
+
+    func clearHistory() {
+        history = []
+        flushHistory()
+    }
+
+    func flushHistory() {
+        Self.save(history, "history.json")
     }
 
     // MARK: favourites & pinned languages

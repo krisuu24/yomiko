@@ -32,7 +32,7 @@ final class DownloadManager: ObservableObject {
         var statusText: String {
             switch state {
             case .queued: return "Queued"
-            case .failed(let m): return "Failed: \(m)"
+            case .failed(let m): return "Failed: \(shortMessage(m, max: 80)) · check logs"
             case .running:
                 if type == .manga && total > 0 {
                     return "\(done)/\(total) pages · \(formatBytes(bytes)) · \(formatSpeed(speed))"

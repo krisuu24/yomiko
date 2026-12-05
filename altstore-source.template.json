@@ -1,6 +1,6 @@
 {
   "name": "Yomiko",
-  "identifier": "com.example.yomiko.source",
+  "identifier": "com.krisuu24.yomiko.source",
   "subtitle": "Manga & novel reader",
   "description": "Yomiko builds by Krisuu24. Every build stays available under Versions.",
   "iconURL": "{{RAW}}/icon.png",
@@ -9,7 +9,7 @@
   "apps": [
     {
       "name": "Yomiko",
-      "bundleIdentifier": "com.example.yomiko",
+      "bundleIdentifier": "com.krisuu24.yomiko",
       "developerName": "Krisuu24",
       "subtitle": "Manga & novel reader",
       "localizedDescription": "Manga and novel reader with installable sources, repositories, Suwayomi support, offline downloads and built-in translation.",

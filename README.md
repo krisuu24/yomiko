@@ -13,7 +13,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/MAKING_REPOS.md](docs/M
 - **Library** with search, unread counters, **NEW** markers for freshly added chapters, *Check for updates*, *Continue reading*, mark read / unread (per chapter, per title, everything).
 - **Browse** sources grouped by type → origin → language, **favourites** (★) on top, **pinned languages** (English by default) listed first.
 - **Global search** across every installed source: pinned languages run immediately, other languages start when you expand them, failed sources are collected at the bottom with their error text.
-- **Reader** (manga / manhwa): continuous scroll *or* tap left/right to jump to the next image, pinch / double-tap zoom, page counter, saved position (page + place on the page) per chapter, menu hides while you scroll, pages load with automatic retries and without layout jumps.
+- **Collections** (catalogues) in the library, **reading history** in Settings, **share links** for titles and repositories (via your own `/yomiko/` page, see [docs/SHARING.md](docs/SHARING.md)).
+- **Reader** (manga / manhwa): continuous scroll, *tap left/right* to jump to the next image, or **one page at a time** (a single centred image, no sliding); the mode can differ per collection and per title; pinch / double-tap zoom, page counter, saved position (page + place on the page) per chapter, menu hides while you scroll, pages load with automatic retries and without layout jumps.
 - **Downloads** with progress bar, page count and speed, automatic retries, list of downloaded titles with their size on disk.
 - **Sources**: Yomiko JS plugins, **LNReader plugins** (partial compatibility) and **Suwayomi** (Mihon extensions) incl. source filters.
 - **Translator** (iOS 18+): novels paragraph by paragraph, manga via on-device OCR.
@@ -37,9 +38,11 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/MAKING_REPOS.md](docs/M
    ```
 
    (replace `USER/REPO` with the repository this project is published in). Then open **Yomiko → Versions** and install the newest version – or any older one, every build stays available.
-5. *Alternative without the source:* download `Yomiko-x.y.z.ipa` from the repository's **Releases** page, save it to the Files app, then AltStore → *My Apps → “+”* → pick the file.
+5. *Alternative without the source:* download `Yomiko-x.y.z-ios.ipa` from the repository's **Releases** page, save it to the Files app, then AltStore → *My Apps → “+”* → pick the file.
 
 **Updating:** install the new version over the old one; your data stays. Export a backup first if you like (*Settings → Backup*).
+
+> **Bundle id changed to `com.krisuu24.yomiko`.** Builds before this change used `com.example.yomiko`; iOS treats them as different apps, so the new one starts empty. Before switching, export a backup in the old app (*Settings → Backup → Export*), install the new one and import the `.yomiko` file (then reinstall your sources and reconnect Suwayomi). You can delete the old app afterwards.
 
 **SideStore:** SideStore reads AltStore-format sources, so the same source URL is expected to work. It has not been tested yet – support is planned.
 
@@ -68,7 +71,7 @@ Notes: only “no login” and **basic auth** are supported. Away from home use 
 | **Search** | Search everything. Expand a language to search it. *N sources failed* at the bottom shows what went wrong. |
 | **Reader** | Tap the middle to show/hide the menu. *Tap mode*: right side = next, left side = previous (tall pages scroll first). Pinch or double-tap to zoom. The counter (e.g. 3 / 25) shows where you are; in scroll mode it follows the page in the middle of the screen. |
 | **Downloads** | Swipe a chapter left to download it, or use *Download all / unread*. Cancel / retry from the Downloads tab, delete a title's files by swiping it. |
-| **Settings** | Extensions · Suwayomi · Reader (mode, direction, text size, pinned languages) · Backup · Logs · About. |
+| **Settings** | Extensions · Suwayomi · Library (collections, sharing) · History · Reader (mode, direction, text size, pinned languages) · Backup · Logs · About. |
 
 ### 4. Backup and import
 *Settings → Backup*
@@ -83,7 +86,7 @@ Notes: only “no login” and **basic auth** are supported. Away from home use 
 The project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) and built unsigned by GitHub Actions (`.github/workflows/build.yml`):
 
 1. Push to `main` (or run the workflow manually).
-2. Each run creates a release `v1.0.N` containing `Yomiko-1.0.N.ipa` and refreshes the AltStore source on the `altstore` branch.
+2. Each run creates a release `v1.0.N` containing `Yomiko-1.0.N-ios.ipa` and refreshes the AltStore source on the `altstore` branch. The workflow checks that the IPA's bundle id, version and build number match the release, so AltStore never sees a mismatch.
 3. Make sure *Settings → Actions → General → Workflow permissions* is **Read and write**.
 
 Locally: `brew install xcodegen && xcodegen generate`, open `Yomiko.xcodeproj`. Requirements: Xcode 16+, iOS 16+ deployment target (translation needs iOS 18). If you edit `shim/lnshim.js`, run `python3 tools/gen_shim.py`.
