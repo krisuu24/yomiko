@@ -30,7 +30,7 @@ struct ReaderPane: View {
             } header: {
                 Text("Manga / manhwa")
             } footer: {
-                Text("Scroll: swipe through the chapter. Tap: like scroll, but tapping the right side goes forward and the left side back (tall pages scroll first, then the next image opens). Per page: only one image is shown, centred and fitted to the screen – tap the sides or swipe to change it. In every mode: tap the middle to show or hide the menu, pinch or double-tap to zoom. Your position is saved per chapter. A collection or a single title can override this (Library → Collections & reading mode).")
+                Text("Scroll: swipe through the chapter. Tap: like scroll, but tapping the right side goes forward and the left side back (tall pages scroll first, then the next image opens). Per page: only one image is shown, centred and fitted to the screen – tap the sides or swipe to change it. In every mode: tap the middle to show or hide the menu. Your position is saved per chapter. A collection or a single title can override this (Library → Collections & reading mode).")
             }
 
             Section("Novels") {

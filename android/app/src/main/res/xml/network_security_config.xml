@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Suwayomi servers are often reached over plain http on a local network -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

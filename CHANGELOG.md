@@ -3,10 +3,15 @@
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
 ## Unreleased – “Collections & sharing” update
+### Android (new, early)
+- **Yomiko for Android** (Kotlin + Jetpack Compose) in `android/`: Suwayomi sources, library with collections and NEW markers, reader with scroll / tap / one-page modes, global search, downloads, history, favourites, pinned languages, `.yomiko` backups shared with iOS, Mihon backup import, logs and share links. CI: *Build Android APK* → `Yomiko-1.0.N-android.apk` (tag `android-v1.0.N`).
+- Not yet on Android: JS / LNReader sources, novels, translator, source filters.
+### Removed
+- Pinch / double-tap zoom in the iOS reader (it conflicted with scrolling and paging); text size for novels is set in the reader menu and *Settings → Reader*.
 ### Added
 - **Collections** (catalogues) in the library: filter chips, assign a title to several collections (long-press a cover or title menu), rename / reorder / delete in *Settings → Library*.
 - **Reading history** in *Settings → History*, grouped by day, with page progress; swipe to remove, clear all.
-- **One page at a time** reading mode: a single image, centred and fitted to the screen, changed by tapping the sides or swiping (no sliding); zoom still works.
+- **One page at a time** reading mode: a single image, centred and fitted to the screen, changed by tapping the sides or swiping (no sliding); .
 - **Reading mode per title and per collection** (title > collection > global default).
 - **Share links**: *Share link* on a title and on a repository. With your own `/yomiko/` page (see `docs/SHARING.md`, nginx config and page included) links open straight in Yomiko; without it direct `yomiko://` links are shared. Opening a link for a missing source adds its repository and tells you what to install.
 - **Simple error messages** (e.g. “Unexpected response from the server (is this Suwayomi?) Check Settings → Logs.”); full text stays in Logs and in the opened entry of the failed-sources list in Search.
@@ -14,6 +19,7 @@ All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the
 ### Changed
 - **Bundle identifier is now `com.krisuu24.yomiko`** (export a backup from the old app first – iOS sees it as a new app).
 - IPA files are named `Yomiko-1.0.N-ios.ipa`.
+- The share page (`/yomiko/`) also redirects Android phones and offers the APK / Obtainium.
 ### Fixed
 - AltStore “version doesn't match” error: the IPA's `Info.plist` now carries the release version and build number, and the workflow verifies bundle id, version and build before publishing.
 
@@ -21,7 +27,7 @@ All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the
 ### Added
 - **Settings tab** (replaces Extensions) with sections: *Extensions · Suwayomi · Reader · Backup · Logs · About*.
 - **Logs**: every Suwayomi, source, download, import and translation error is recorded with request, response snippet and source; share or copy a full diagnostic report.
-- **Reader rewrite**: native scroll view with stable layout (page sizes are read from the image headers before the pages load, so nothing jumps), no sideways drifting, pinch / double-tap zoom, automatic retry of every page until it loads, works the same for downloaded chapters.
+- **Reader rewrite**: native scroll view with stable layout (page sizes are read from the image headers before the pages load, so nothing jumps), no sideways drifting, automatic retry of every page until it loads, works the same for downloaded chapters.
 - **Reading modes**: scroll (default) or *tap left / right* to go to the next image (tall pages scroll first), optional right-to-left direction, tap the middle to show / hide the menu.
 - **Page counter** (current / total) in the title bar and as a floating pill; in scroll mode it follows the page in the middle of the screen.
 - **Saved position** per chapter (page + place on the page); chapters are marked read when you reach the last page; *Continue reading* resumes where you stopped (“Continue reading · page 5/20”).

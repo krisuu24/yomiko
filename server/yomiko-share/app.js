@@ -6,7 +6,8 @@
 
   var CONFIG = {
     altstoreSource: "https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json",
-    releases: "https://github.com/USER/REPO/releases"
+    releases: "https://github.com/USER/REPO/releases",
+    repo: "https://github.com/USER/REPO"          // used for the Obtainium link on Android
   };
 
   function $(id) { return document.getElementById(id); }
@@ -28,6 +29,10 @@
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   }
 
+  function isAndroid() {
+    return /Android/.test(navigator.userAgent);
+  }
+
   var params = new URLSearchParams(location.search);
   var last = location.pathname.replace(/\/+$/, "").split("/").pop();
   var kind = last === "t" ? "title" : (last === "r" ? "repo" : "home");
@@ -35,6 +40,8 @@
   // links for people who still need the app
   $("altBtn").setAttribute("href", "altstore://source?url=" + encodeURIComponent(CONFIG.altstoreSource));
   $("relBtn").setAttribute("href", CONFIG.releases);
+  $("apkBtn").setAttribute("href", CONFIG.releases);
+  $("obtBtn").setAttribute("href", "obtainium://add/" + CONFIG.repo);
 
   function showError(msg) {
     var e = $("error");
@@ -63,10 +70,10 @@
         done();
       }
     });
-    if (isIOS()) {
+    if (isIOS() || isAndroid()) {
       setTimeout(function () { location.href = deep; }, 350);
     } else {
-      $("hint").textContent = "Open this page on your iPhone (or iPad) to open it in Yomiko.";
+      $("hint").textContent = "Open this page on your phone to open it in Yomiko.";
     }
   }
 

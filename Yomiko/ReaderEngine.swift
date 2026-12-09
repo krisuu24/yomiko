@@ -225,7 +225,6 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
     private var cells: [PageCell] = []
     private var ratios: [CGFloat?] = []
     private var zoom: CGFloat = 1
-    private var pinchStartZoom: CGFloat = 1
     private var needsInitialLayout = false
     private var pendingStart: (page: Int, frac: Double) = (0, 0)
     private var lastReport: (Int, Double) = (-1, -1)
@@ -245,14 +244,7 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
         isDirectionalLockEnabled = true
         alwaysBounceHorizontal = false
 
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
-        pinch.delegate = self
-        addGestureRecognizer(pinch)
-        let dbl = UITapGestureRecognizer(target: self, action: #selector(handleDouble(_:)))
-        dbl.numberOfTapsRequired = 2
-        addGestureRecognizer(dbl)
         let single = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-        single.require(toFail: dbl)
         addGestureRecognizer(single)
         for dir in [UISwipeGestureRecognizer.Direction.left, .right] {
             let sw = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
@@ -529,38 +521,6 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
         return CGPoint(x: p.x - contentOffset.x, y: p.y - contentOffset.y)
     }
 
-    @objc private func handlePinch(_ g: UIPinchGestureRecognizer) {
-        switch g.state {
-        case .began: pinchStartZoom = zoom
-        case .changed: setZoom(pinchStartZoom * g.scale, around: viewLocation(g))
-        default: break
-        }
-    }
-
-    @objc private func handleDouble(_ g: UITapGestureRecognizer) {
-        setZoom(zoom > 1.05 ? 1 : 2.2, around: viewLocation(g))
-    }
-
-    private func setZoom(_ z: CGFloat, around loc: CGPoint) {
-        let nz = min(4, max(1, z))
-        guard abs(nz - zoom) > 0.001, !cells.isEmpty else { return }
-        let ratio = nz / zoom
-        let ox = (contentOffset.x + loc.x) * ratio - loc.x
-        let oy = (contentOffset.y + loc.y) * ratio - loc.y
-        let pg = currentPageIndex()
-        zoom = nz
-        relayout(keepAnchor: false)
-        if mode == .paged && nz <= 1.01 {
-            contentOffset = CGPoint(x: 0, y: cells[pg].frame.minY)
-        } else {
-            contentOffset = CGPoint(x: ox, y: oy)
-        }
-        clampOffset()
-        updateScrollEnabled()
-        updateVisible()
-        reportPage()
-    }
-
     @objc private func handleTap(_ g: UITapGestureRecognizer) {
         let p = viewLocation(g)
         let third = bounds.width / 3
@@ -572,7 +532,6 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
             else if p.x > third * 2 { rtl ? stepBackward() : stepForward() }
             else { onTap?() }
         case .paged:
-            if zoom > 1.01 { onTap?(); return }
             if p.x < third { rtl ? nextPage() : prevPage() }
             else if p.x > third * 2 { rtl ? prevPage() : nextPage() }
             else { onTap?() }
@@ -580,7 +539,7 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
     }
 
     @objc private func handleSwipe(_ g: UISwipeGestureRecognizer) {
-        guard mode == .paged, zoom <= 1.01 else { return }
+        guard mode == .paged else { return }
         let forward = (g.direction == .left) != rtl      // przesunięcie w lewo = następna strona (LTR)
         if forward { nextPage() } else { prevPage() }
     }
@@ -594,7 +553,7 @@ final class MangaReaderScrollView: UIScrollView, UIScrollViewDelegate, UIGesture
     }
 
     private func updateScrollEnabled() {
-        isScrollEnabled = (mode != .paged) || zoom > 1.01
+        isScrollEnabled = (mode != .paged)
         showsVerticalScrollIndicator = mode != .paged
     }
 

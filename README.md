@@ -14,13 +14,17 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/MAKING_REPOS.md](docs/M
 - **Browse** sources grouped by type → origin → language, **favourites** (★) on top, **pinned languages** (English by default) listed first.
 - **Global search** across every installed source: pinned languages run immediately, other languages start when you expand them, failed sources are collected at the bottom with their error text.
 - **Collections** (catalogues) in the library, **reading history** in Settings, **share links** for titles and repositories (via your own `/yomiko/` page, see [docs/SHARING.md](docs/SHARING.md)).
-- **Reader** (manga / manhwa): continuous scroll, *tap left/right* to jump to the next image, or **one page at a time** (a single centred image, no sliding); the mode can differ per collection and per title; pinch / double-tap zoom, page counter, saved position (page + place on the page) per chapter, menu hides while you scroll, pages load with automatic retries and without layout jumps.
+- **Reader** (manga / manhwa): continuous scroll, *tap left/right* to jump to the next image, or **one page at a time** (a single centred image, no sliding); the mode can differ per collection and per title; page counter, saved position (page + place on the page) per chapter, menu hides while you scroll, pages load with automatic retries and without layout jumps.
 - **Downloads** with progress bar, page count and speed, automatic retries, list of downloaded titles with their size on disk.
 - **Sources**: Yomiko JS plugins, **LNReader plugins** (partial compatibility) and **Suwayomi** (Mihon extensions) incl. source filters.
 - **Translator** (iOS 18+): novels paragraph by paragraph, manga via on-device OCR.
 - **Backup**: export / import in Yomiko's own `.yomiko` format, import of **Mihon** backups (`.tachibk`).
 - **Logs**: every server / source / download error is recorded with technical details; one tap shares a diagnostic report.
 - Chapter badges on covers: `CH n` and a lock icon when a title has locked chapters (shown for library titles and for titles you have opened).
+
+## Android
+
+An early Android edition lives in [`android/`](android/README.md) (Kotlin + Jetpack Compose): Suwayomi sources, library with collections, the same three reading modes, global search, downloads, history, backups compatible with iOS, share links. Builds come from the *Build Android APK* workflow as `Yomiko-1.0.N-android.apk` (release tag `android-v1.0.N`). JS / LNReader sources, novels and the translator are still iOS-only. Mihon extensions can't run natively inside a separate app – on Android they are reached through your Suwayomi server (or use Mihon itself with the Suwayomi extension).
 
 ## Download and install (AltStore)
 
@@ -69,7 +73,7 @@ Notes: only “no login” and **basic auth** are supported. Away from home use 
 | **Library** | Pull down or *⋯ → Check for updates*. Long-press a cover for quick actions. *Continue reading* is on every title page. |
 | **Browse** | Open a source, search inside it, use the filter button if the source has filters. Swipe a source right to favourite it. |
 | **Search** | Search everything. Expand a language to search it. *N sources failed* at the bottom shows what went wrong. |
-| **Reader** | Tap the middle to show/hide the menu. *Tap mode*: right side = next, left side = previous (tall pages scroll first). Pinch or double-tap to zoom. The counter (e.g. 3 / 25) shows where you are; in scroll mode it follows the page in the middle of the screen. |
+| **Reader** | Tap the middle to show/hide the menu. *Tap mode*: right side = next, left side = previous (tall pages scroll first). The counter (e.g. 3 / 25) shows where you are; in scroll mode it follows the page in the middle of the screen. |
 | **Downloads** | Swipe a chapter left to download it, or use *Download all / unread*. Cancel / retry from the Downloads tab, delete a title's files by swiping it. |
 | **Settings** | Extensions · Suwayomi · Library (collections, sharing) · History · Reader (mode, direction, text size, pinned languages) · Backup · Logs · About. |
 

@@ -210,10 +210,6 @@ struct ReaderView: View {
             }
             .padding()
         }
-        .simultaneousGesture(
-            MagnificationGesture()
-                .onEnded { value in fontSize = min(36, max(12, fontSize * Double(value))) }
-        )
         .id(index)
     }
 
