@@ -103,9 +103,9 @@ object Store {
 
     // ------------------------------------------------------------------ settings
 
-    fun setReaderMode(m: String) { readerMode = m; prefs().edit().putString("readerMode", m).apply() }
-    fun setReaderRtl(b: Boolean) { readerRtl = b; prefs().edit().putBoolean("readerRtl", b).apply() }
-    fun setShareBase(s: String) { shareBase = s.trim(); prefs().edit().putString("shareBase", shareBase).apply() }
+    fun updateReaderMode(m: String) { readerMode = m; prefs().edit().putString("readerMode", m).apply() }
+    fun updateReaderRtl(b: Boolean) { readerRtl = b; prefs().edit().putBoolean("readerRtl", b).apply() }
+    fun updateShareBase(s: String) { shareBase = s.trim(); prefs().edit().putString("shareBase", shareBase).apply() }
 
     fun isFavorite(id: String) = favoriteSources.contains(id)
     fun toggleFavorite(id: String) {

@@ -163,7 +163,7 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
                                     onClick = { menu = false; Store.setReaderOverride("t:" + entry.id, k.ifEmpty { null }) })
                             }
                         DropdownMenuItem(text = { Text(if (Store.readerRtl) "✓ Right-to-left" else "Right-to-left") },
-                            onClick = { menu = false; Store.setReaderRtl(!Store.readerRtl) })
+                            onClick = { menu = false; Store.updateReaderRtl(!Store.readerRtl) })
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xCC111317))

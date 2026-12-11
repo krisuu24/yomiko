@@ -145,7 +145,7 @@ private fun LibraryPane() {
         Hint("A title can be in several collections. Each collection can have its own reading mode (title > collection > global default).")
 
         Text("Sharing", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
-        OutlinedTextField(share, { share = it; Store.setShareBase(it) }, label = { Text("Share page address") }, singleLine = true,
+        OutlinedTextField(share, { share = it; Store.updateShareBase(it) }, label = { Text("Share page address") }, singleLine = true,
             placeholder = { Text("https://example.com/yomiko") }, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         Hint("Address of your /yomiko/ share page (see docs/SHARING.md). Leave empty to share direct yomiko:// links, which only work for people who already have the app.")
@@ -164,12 +164,12 @@ private fun ReaderPane() {
         Text("Default reading mode (manga / manhwa)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
         listOf("scroll" to "Scroll", "tap" to "Tap left / right", "paged" to "One page at a time").forEach { (k, v) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = Store.readerMode == k, onClick = { Store.setReaderMode(k) })
+                RadioButton(selected = Store.readerMode == k, onClick = { Store.updateReaderMode(k) })
                 Text(v)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = Store.readerRtl, onCheckedChange = { Store.setReaderRtl(it) })
+            Switch(checked = Store.readerRtl, onCheckedChange = { Store.updateReaderRtl(it) })
             Text("  Right-to-left (left tap / right swipe = next page)")
         }
         Hint("Scroll: swipe through the chapter. Tap: like scroll, but tapping the right side goes forward and the left side back (tall pages scroll first). One page at a time: a single image, centred and fitted to the screen – tap the sides or swipe to change it. Tap the middle to show or hide the menu. Your position is saved per chapter. A collection or a single title can override this.")
