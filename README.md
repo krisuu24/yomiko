@@ -104,3 +104,14 @@ Thanks to the projects Yomiko builds on or is compatible with: Suwayomi, Mihon a
 ## Disclaimer
 
 Yomiko is an independent project, not affiliated with Mihon, Suwayomi, Keiyoushi, LNReader or any content provider. It does not host or provide any content; you are responsible for the sources you add and for complying with their terms and local law.
+
+## License and attribution
+
+Yomiko's own code is © Krisuu24. Some parts follow or derive from other open-source projects and keep their licenses:
+
+* **Mihon / Tachiyomi extension API** (Apache License 2.0, Copyright 2015 Javier Tomás) – re-implemented in
+  `android/app/src/native/java/eu/kanade/tachiyomi/` so Mihon extensions can run on Android. Those files keep the upstream
+  attribution and state that they were modified. The full license text is in [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
+* **LNReader plugins** keep their authors' licenses; Suwayomi-Server (MPL 2.0) and extension repositories are separate projects.
+
+See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the full list. Yomiko is not affiliated with Mihon, Tachiyomi, Suwayomi or LNReader.

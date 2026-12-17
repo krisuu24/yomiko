@@ -17,6 +17,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.IOException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.decodeFromString
@@ -48,6 +51,10 @@ object Store {
     var readerRtl by mutableStateOf(false); private set
     var shareBase by mutableStateOf(""); private set
     var historyTick by mutableIntStateOf(0); private set
+    var mihonExtensions by mutableStateOf(listOf<MihonExtension>()); private set
+    var mihonRepos by mutableStateOf(listOf<Repo>()); private set
+    var novelFontSize by mutableIntStateOf(18); private set
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     // ---- non-observable (read on demand) ----
     private val progress = HashMap<String, ReadProgress>()
@@ -81,6 +88,7 @@ object Store {
         library = load<List<LibraryItem>>("library.json") ?: emptyList()
         installed = load<List<InstalledSource>>("installed.json") ?: emptyList()
         repos = load<List<Repo>>("repos.json") ?: emptyList()
+        mihonRepos = load<List<Repo>>("mihon_repos.json") ?: emptyList()
         collections = load<List<LibraryCollection>>("collections.json") ?: emptyList()
         readerOverrides = load<Map<String, String>>("reader_overrides.json") ?: emptyMap()
         favoriteSources = (load<List<String>>("favorites.json") ?: emptyList()).toSet()
@@ -93,6 +101,7 @@ object Store {
         readerMode = p.getString("readerMode", "scroll") ?: "scroll"
         readerRtl = p.getBoolean("readerRtl", false)
         shareBase = p.getString("shareBase", "") ?: ""
+        novelFontSize = p.getInt("novelFontSize", 18)
         val url = p.getString("sw_url", null)
         if (url != null) suwayomi = SuwayomiConfig(url, p.getString("sw_user", "") ?: "")
     }
@@ -100,11 +109,13 @@ object Store {
     fun saveLogs(list: List<LogEntry>) = saveAsync("logs.json", list)
     fun versionName(): String = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
     fun filesDir(): File = ctx.filesDir
+    fun appContext(): Context = ctx
 
     // ------------------------------------------------------------------ settings
 
     fun updateReaderMode(m: String) { readerMode = m; prefs().edit().putString("readerMode", m).apply() }
     fun updateReaderRtl(b: Boolean) { readerRtl = b; prefs().edit().putBoolean("readerRtl", b).apply() }
+    fun updateNovelFontSize(n: Int) { novelFontSize = n.coerceIn(12, 36); prefs().edit().putInt("novelFontSize", novelFontSize).apply() }
     fun updateShareBase(s: String) { shareBase = s.trim(); prefs().edit().putString("shareBase", shareBase).apply() }
 
     fun isFavorite(id: String) = favoriteSources.contains(id)
@@ -136,8 +147,133 @@ object Store {
             engines[sourceId] = e
             return e
         }
+        if (sourceId.startsWith("mihon:")) {
+            val e = Native.mihon?.engine(sourceId) ?: return null
+            engines[sourceId] = e
+            return e
+        }
+        val js = File(File(ctx.filesDir, "sources"), safeId(sourceId) + ".js")
+        if (js.exists()) {
+            val e = LazyJsEngine(sourceId, js.readText())
+            engines[sourceId] = e
+            return e
+        }
         return null
     }
+
+    private fun safeId(id: String) = id.map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("")
+
+    // ------------------------------------------------------------------ JS / LNReader repositories
+
+    private suspend fun httpGet(url: String): String = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url(url).header("User-Agent", "Yomiko").build()
+            SuwayomiEngine.http.newCall(req).execute().use { r ->
+                val text = r.body.string()
+                if (r.code >= 400) throw AppError("HTTP ${r.code} for $url. $CHECK_LOGS", text.take(300))
+                text
+            }
+        } catch (e: IOException) {
+            throw AppError("Can't reach $url. $CHECK_LOGS", e.message)
+        } catch (e: IllegalArgumentException) {
+            throw AppError("Invalid address: $url")
+        }
+    }
+
+    suspend fun fetchJsIndex(url: String): List<RemoteSource> {
+        val text = httpGet(url)
+        return try { json.decodeFromString<List<RemoteSource>>(text) }
+        catch (e: Exception) {
+            AppLog.add("error", "source", "Not a valid repository index", operation = "fetchIndex", details = "url: $url\n${e.message}\n${text.take(300)}")
+            throw AppError("This is not a valid repository index (expected a JSON array of sources). $CHECK_LOGS")
+        }
+    }
+
+    suspend fun addJsRepo(url: String) {
+        val u = url.trim()
+        if (!(u.startsWith("http://") || u.startsWith("https://"))) throw AppError("Invalid repository address.")
+        if (repos.any { it.url == u }) return
+        fetchJsIndex(u)
+        repos = repos + Repo(u, runCatching { java.net.URI(u).host }.getOrNull() ?: u)
+        saveAsync("repos.json", repos)
+    }
+
+    fun removeJsRepo(url: String) { repos = repos.filter { it.url != url }; saveAsync("repos.json", repos) }
+
+    suspend fun installJs(r: RemoteSource, repo: Repo) {
+        val code = httpGet(java.net.URI(repo.url).resolve(r.url).toString())
+        val dir = File(ctx.filesDir, "sources").apply { mkdirs() }
+        File(dir, safeId(r.id) + ".js").writeText(code)
+        engines.remove(r.id)
+        val isLN = code.contains("popularNovels")      // LNReader plugin
+        val icon = r.iconUrl?.let { runCatching { java.net.URI(repo.url).resolve(it).toString() }.getOrNull() }
+        val inst = InstalledSource(r.id, r.name, r.lang, r.version, if (isLN) SourceType.NOVEL else (r.type ?: SourceType.MANGA),
+            icon, r.site, repo.name, repo.url)
+        installed = installed.filter { it.id != r.id } + inst
+        saveAsync("installed.json", installed)
+    }
+
+    fun uninstallJs(id: String) {
+        installed = installed.filter { it.id != id }
+        saveAsync("installed.json", installed)
+        runCatching { File(File(ctx.filesDir, "sources"), safeId(id) + ".js").delete() }
+        engines.remove(id)
+    }
+
+    // ------------------------------------------------------------------ Mihon extensions
+
+    fun refreshMihon(context: Context) {
+        val host = Native.mihon ?: return
+        val exts = try { host.refresh(context) } catch (e: Throwable) {
+            AppLog.add("error", "mihon", "Loading Mihon extensions failed: ${e.message}", operation = "refresh", details = e.stackTraceToString().take(1500))
+            return
+        }
+        mihonExtensions = exts
+        engines.keys.filter { it.startsWith("mihon:") }.forEach { engines.remove(it) }
+        installed = installed.filter { !it.id.startsWith("mihon:") } + exts.flatMap { it.sources }
+        saveAsync("installed.json", installed)
+    }
+
+    suspend fun fetchMihonIndex(repoUrl: String): List<MihonIndexEntry> {
+        val text = httpGet(repoUrl)
+        return try { json.decodeFromString<List<MihonIndexEntry>>(text) }
+        catch (e: Exception) {
+            AppLog.add("error", "mihon", "Not a valid Mihon extension index", operation = "fetchIndex", details = "url: $repoUrl\n${e.message}\n${text.take(300)}")
+            throw AppError("This is not a Mihon extension index (expected index.min.json). $CHECK_LOGS")
+        }
+    }
+
+    suspend fun addMihonRepo(url: String) {
+        val u = url.trim()
+        if (!(u.startsWith("http://") || u.startsWith("https://"))) throw AppError("Invalid repository address.")
+        if (mihonRepos.any { it.url == u }) return
+        fetchMihonIndex(u)
+        mihonRepos = mihonRepos + Repo(u, runCatching { java.net.URI(u).host }.getOrNull() ?: u)
+        saveAsync("mihon_repos.json", mihonRepos)
+    }
+
+    fun removeMihonRepo(url: String) { mihonRepos = mihonRepos.filter { it.url != url }; saveAsync("mihon_repos.json", mihonRepos) }
+
+    /** Downloads an extension APK (from index.min.json's folder) into the cache; the system installer does the rest. */
+    suspend fun downloadApk(repoUrl: String, e: MihonIndexEntry): File = withContext(Dispatchers.IO) {
+        val base = repoUrl.substringBeforeLast("/")
+        val url = "$base/apk/${e.apk}"
+        try {
+            val dir = File(ctx.cacheDir, "apk").apply { mkdirs() }
+            val out = File(dir, e.apk)
+            val req = Request.Builder().url(url).header("User-Agent", "Yomiko").build()
+            SuwayomiEngine.http.newCall(req).execute().use { r ->
+                if (r.code >= 400) throw AppError("HTTP ${r.code} while downloading the extension. $CHECK_LOGS", url)
+                r.body.byteStream().use { input -> out.outputStream().use { input.copyTo(it) } }
+            }
+            out
+        } catch (ex: IOException) {
+            throw AppError("Download failed. $CHECK_LOGS", "$url\n${ex.message}")
+        }
+    }
+
+    fun localContent(e: Entry, c: Chapter): String? =
+        File(chapterDir(e, c), "content.html").takeIf { it.exists() }?.readText()
 
     fun headersFor(sourceId: String): Map<String, String> = engine(sourceId)?.headers ?: emptyMap()
 
@@ -406,7 +542,12 @@ object Store {
         if (uri == null || uri.scheme != "yomiko") return
         when (uri.host) {
             "open" -> openShared(uri.getQueryParameter("s"), uri.getQueryParameter("u"), uri.getQueryParameter("n"))
-            "add-repo" -> uri.getQueryParameter("url")?.let { addRepo(it) }
+            "add-repo" -> uri.getQueryParameter("url")?.let { u ->
+                mainScope.launch {
+                    try { addJsRepo(u); message = "Repository added." }
+                    catch (e: Exception) { message = e.message }
+                }
+            }
         }
     }
 
@@ -421,16 +562,6 @@ object Store {
         } else {
             message = "“$name” comes from the source “$source”, which Yomiko for Android doesn't support yet (only Suwayomi sources work for now)."
         }
-    }
-
-    fun addRepo(url: String) {
-        val u = url.trim()
-        if (!(u.startsWith("http://") || u.startsWith("https://"))) { message = "Invalid repository address."; return }
-        if (repos.none { it.url == u }) {
-            repos = repos + Repo(u, runCatching { java.net.URI(u).host }.getOrNull() ?: u)
-            saveAsync("repos.json", repos)
-        }
-        message = "Repository saved. JS / LNReader sources are not supported on Android yet; Suwayomi sources work."
     }
 
     // ------------------------------------------------------------------ backup (.yomiko, same format as iOS)

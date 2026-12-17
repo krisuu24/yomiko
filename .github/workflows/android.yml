@@ -48,8 +48,19 @@ jobs:
             echo "::warning::No ANDROID_KEYSTORE_BASE64 secret - signing with a throw-away debug key. Updates will not install over previous builds."
           fi
 
-      - name: Build release APK
+      # First try the full build (QuickJS for LNReader/JS plugins + the Mihon extension host).
+      # If those native parts fail to compile, still ship an APK without them (and say so in the release).
+      - name: Build release APK (full)
+        id: full
+        continue-on-error: true
         run: gradle :app:assembleRelease --no-daemon --stacktrace -PyomikoVersionName="$VERSION" -PyomikoVersionCode="${{ github.run_number }}"
+
+      - name: Build release APK (fallback without native sources)
+        if: steps.full.outcome == 'failure'
+        run: |
+          echo "::warning::Native sources (QuickJS / Mihon host) failed to compile - building without them. See the 'Build release APK (full)' step for the errors (lines starting with e:)."
+          gradle :app:assembleRelease --no-daemon --stacktrace -PyomikoNative=false -PyomikoVersionName="$VERSION" -PyomikoVersionCode="${{ github.run_number }}"
+          echo "FLAVOR= (no native sources)" >> "$GITHUB_ENV"
 
       - name: Name the APK
         run: |
@@ -67,7 +78,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v${{ env.VERSION }}
-          name: Yomiko Android ${{ env.VERSION }}
+          name: Yomiko Android ${{ env.VERSION }}${{ env.FLAVOR }}
           target_commitish: ${{ github.sha }}
           files: android/Yomiko-${{ env.VERSION }}-android.apk
           generate_release_notes: true

@@ -64,6 +64,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        Store.refreshMihon(this)          // picks up extensions installed / removed while the app was in the background
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         Store.handleUri(intent.data)

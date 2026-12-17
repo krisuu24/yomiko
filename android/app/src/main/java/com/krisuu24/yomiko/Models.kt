@@ -127,5 +127,47 @@ interface SourceEngine {
     suspend fun search(query: String, page: Int): ListResult
     suspend fun details(url: String): EntryDto
     suspend fun chapters(url: String): List<ChapterDto>
-    suspend fun pages(url: String): List<String>
+    suspend fun pages(url: String): List<String> = throw AppError("This source has no page images.")
+    suspend fun content(url: String): String = throw AppError("This source has no text content.")
 }
+
+/** Entry of a Yomiko / LNReader repository index (same shape as LNReader's plugins.min.json). */
+@Serializable
+data class RemoteSource(
+    val id: String,
+    val name: String,
+    val lang: String? = null,
+    val version: String,
+    val type: SourceType? = null,
+    val url: String,
+    val iconUrl: String? = null,
+    val site: String? = null
+)
+
+/** Entry of a Mihon extension repository index (index.min.json). */
+@Serializable
+data class MihonIndexSource(val name: String = "", val lang: String = "", val id: String = "", val baseUrl: String = "")
+
+@Serializable
+data class MihonIndexEntry(
+    val name: String,
+    val pkg: String,
+    val apk: String,
+    val lang: String = "",
+    val code: Long = 0,
+    val version: String = "",
+    val nsfw: Int = 0,
+    val sources: List<MihonIndexSource> = emptyList()
+)
+
+/** An installed Mihon extension APK that Yomiko loaded. */
+data class MihonExtension(
+    val pkg: String,
+    val name: String,
+    val versionName: String,
+    val versionCode: Long,
+    val libVersion: Double,
+    val nsfw: Boolean,
+    val sources: List<InstalledSource>,
+    val error: String? = null
+)

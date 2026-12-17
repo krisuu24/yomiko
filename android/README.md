@@ -17,10 +17,10 @@ Kotlin + Jetpack Compose. Same package id as the iOS app (`com.krisuu24.yomiko`)
 | `.yomiko` backup export / import, Mihon `.tachibk` import (via Suwayomi) | ✅ |
 | Logs with a shareable diagnostic report | ✅ |
 | Share links (`yomiko://` + your `/yomiko/` page) | ✅ |
-| Yomiko JS sources and LNReader plugins, novels | ⏳ planned (QuickJS) |
-| Translator, source filters | ⏳ planned |
+| **LNReader plugins and Yomiko JS plugins** (QuickJS) – browse, search, details, chapters, **novel reader** (text size), novel downloads | ✅ new, unverified |
+| **Mihon extensions, natively** (install the extension APK, Yomiko loads it) | ✅ new, experimental |
+| Translator, source filters, extension settings screens | ⏳ planned |
 | Zoom | – (not planned for now) |
-| Mihon extensions *natively* (APK extensions) | ❌ not possible in a separate app – use the Suwayomi route above, or use Mihon itself with the “Tachiyomi: Suwayomi” extension |
 
 ## Install
 
@@ -57,3 +57,19 @@ Then add the four GitHub secrets it prints (`ANDROID_KEYSTORE_BASE64`, `ANDROID_
 ## Deep links
 
 `yomiko://open?s=<source>&u=<title url>&n=<name>` opens a title; `yomiko://add-repo?url=…` saves a repository address (JS repositories are not usable on Android yet). The share page in `server/yomiko-share/` turns `https://your-site/yomiko/t?…` into these links on iPhone and Android.
+
+## Extensions (Settings → Extensions)
+
+**JS & LNReader sources.** Add a repository address (a JSON index like LNReader's `plugins.min.json`) or tap *Add LNReader repository*.
+Pick sources by language, *Install*. Novels open in the built-in text reader (*Settings → Reader* for text size).
+
+**Mihon extensions (native).** Add an extension repository (button for *Keiyoushi*), tap *Install* – Yomiko downloads the APK and Android
+asks you to confirm the installation (first time: allow “install unknown apps” for Yomiko). Yomiko then loads the installed extension
+and its sources appear in *Browse*. *Uninstall* removes the APK again.
+
+Limits of the native host (first edition): extension API 1.4–1.5 only (newer Mihon versions may change this), Cloudflare challenges are not
+solved, source filters and per-source settings screens are not available yet, extensions run inside Yomiko with its permissions – install
+only from repositories you trust. For anything that doesn't work natively, the Suwayomi server route still does.
+
+**Build note.** CI first builds with the native parts; if they fail to compile it ships an APK without them and says so in the release
+name ("no native sources") – then *Settings → Extensions* shows a notice. Send the `e:` lines from the *Build release APK (full)* step.

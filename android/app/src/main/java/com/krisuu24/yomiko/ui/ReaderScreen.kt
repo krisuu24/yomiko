@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,6 +82,7 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
     val chapter = chapters[index]
     var pages by remember(index) { mutableStateOf<List<String>?>(null) }
     var error by remember(index) { mutableStateOf<String?>(null) }
+    var paragraphs by remember(index) { mutableStateOf<List<String>?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
     var startPage by remember(index) { mutableIntStateOf(0) }
     var startFrac by remember(index) { mutableDoubleStateOf(0.0) }
@@ -94,8 +96,17 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
 
     LaunchedEffect(index, retryTick) {
         pages = null
+        paragraphs = null
         error = null
         try {
+            if (type == SourceType.NOVEL) {
+                val html = Store.localContent(entry, chapter)
+                    ?: (Store.engine(entry.sourceId) ?: throw AppError("Source is not available. $CHECK_LOGS")).content(chapter.url)
+                paragraphs = com.krisuu24.yomiko.htmlToParagraphs(html)
+                Store.setRead(entry.id, listOf(chapter.url), true)
+                Store.touchHistory(entry, type, chapter, null, null)
+                return@LaunchedEffect
+            }
             val local = if (Store.isDownloaded(entry, chapter)) Store.localPages(entry, chapter) else emptyList()
             val urls = if (local.isNotEmpty()) local
             else (Store.engine(entry.sourceId) ?: throw AppError("Source is not available. $CHECK_LOGS")).pages(chapter.url)
@@ -138,6 +149,13 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
                 Text(error ?: "", color = Color.White)
                 Button(onClick = { retryTick++ }, modifier = Modifier.padding(top = 12.dp)) { Text("Retry") }
             }
+            type == SourceType.NOVEL -> {
+                val ps = paragraphs
+                if (ps == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                else key(index, ps) {
+                    NovelReader(ps, index + 1 < chapters.size, { index += 1 }, { bars = !bars }, { if (bars) bars = false })
+                }
+            }
             pg == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             else -> key(index, pg) {
                 MangaReader(pg, headers, mode, Store.readerRtl, startPage, startFrac, onPage,
@@ -157,12 +175,15 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
                 actions = {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        listOf("" to "Mode: default", "scroll" to "Mode: scroll", "tap" to "Mode: tap left / right", "paged" to "Mode: one page at a time")
+                        if (type == SourceType.NOVEL) {
+                            DropdownMenuItem(text = { Text("Text size +") }, onClick = { Store.updateNovelFontSize(Store.novelFontSize + 2) })
+                            DropdownMenuItem(text = { Text("Text size −") }, onClick = { Store.updateNovelFontSize(Store.novelFontSize - 2) })
+                        } else listOf("" to "Mode: default", "scroll" to "Mode: scroll", "tap" to "Mode: tap left / right", "paged" to "Mode: one page at a time")
                             .forEach { (k, label) ->
                                 DropdownMenuItem(text = { Text(if (k == titleMode) "✓ $label" else label) },
                                     onClick = { menu = false; Store.setReaderOverride("t:" + entry.id, k.ifEmpty { null }) })
                             }
-                        DropdownMenuItem(text = { Text(if (Store.readerRtl) "✓ Right-to-left" else "Right-to-left") },
+                        if (type != SourceType.NOVEL) DropdownMenuItem(text = { Text(if (Store.readerRtl) "✓ Right-to-left" else "Right-to-left") },
                             onClick = { menu = false; Store.updateReaderRtl(!Store.readerRtl) })
                     }
                 },
@@ -383,5 +404,22 @@ fun PageImage(url: String, headers: Map<String, String>, modifier: Modifier, con
                     modifier = Modifier.padding(top = 8.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun NovelReader(paragraphs: List<String>, hasNext: Boolean, onNext: () -> Unit, onToggleBars: () -> Unit, onHideBars: () -> Unit) {
+    val state = rememberLazyListState()
+    LaunchedEffect(state) { snapshotFlow { state.isScrollInProgress }.collect { if (it) onHideBars() } }
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onToggleBars() }) },
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 80.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        items(paragraphs.size) { i ->
+            Text(paragraphs[i], fontSize = Store.novelFontSize.sp, lineHeight = (Store.novelFontSize * 1.5f).sp, color = Color(0xFFEEF0F3))
+        }
+        if (hasNext) item { Button(onClick = onNext) { Text("Next chapter ›") } }
     }
 }

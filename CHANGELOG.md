@@ -5,7 +5,8 @@ All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the
 ## Unreleased – “Collections & sharing” update
 ### Android (new, early)
 - **Yomiko for Android** (Kotlin + Jetpack Compose) in `android/`: Suwayomi sources, library with collections and NEW markers, reader with scroll / tap / one-page modes, global search, downloads, history, favourites, pinned languages, `.yomiko` backups shared with iOS, Mihon backup import, logs and share links. CI: *Build Android APK* → `Yomiko-1.0.N-android.apk` (tag `android-v1.0.N`).
-- Not yet on Android: JS / LNReader sources, novels, translator, source filters.
+- Android: **LNReader / Yomiko JS plugins** (QuickJS), **novel reader**, **native Mihon extensions** (extension host + installer), Extensions tab in Settings.
+- Not yet on Android: translator, source filters, extension settings screens.
 ### Removed
 - Pinch / double-tap zoom in the iOS reader (it conflicted with scrolling and paging); text size for novels is set in the reader menu and *Settings → Reader*.
 ### Added

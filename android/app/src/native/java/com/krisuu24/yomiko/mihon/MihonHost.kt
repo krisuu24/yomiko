@@ -1,0 +1,123 @@
+package com.krisuu24.yomiko.mihon
+
+import android.app.Application
+import android.content.Context
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
+import com.krisuu24.yomiko.AppLog
+import com.krisuu24.yomiko.InstalledSource
+import com.krisuu24.yomiko.MihonExtension
+import com.krisuu24.yomiko.MihonHostApi
+import com.krisuu24.yomiko.SourceEngine
+import com.krisuu24.yomiko.SourceType
+import eu.kanade.tachiyomi.AppInfo
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.SourceFactory
+import kotlinx.serialization.json.Json
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.addSingleton
+import java.util.concurrent.ConcurrentHashMap
+
+/** Finds Mihon / Tachiyomi extension APKs installed on the phone and loads their sources. Found by reflection. */
+class MihonHost : MihonHostApi {
+
+    private val engines = ConcurrentHashMap<String, MihonEngine>()
+    private var initialized = false
+
+    private fun initInjekt(ctx: Context) {
+        if (initialized) return
+        initialized = true
+        val app = ctx.applicationContext as Application
+        val network = NetworkHelper(app)
+        val json = Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
+        Injekt.addSingleton(app)
+        Injekt.addSingleton(network)
+        Injekt.addSingleton(json)
+        try {
+            val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            AppInfo.init(PackageInfoCompat.getLongVersionCode(info).toInt(), info.versionName ?: "1.0.0")
+        } catch (e: Exception) { /* keep defaults */ }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installedPackages(pm: PackageManager, flags: Int): List<PackageInfo> =
+        if (Build.VERSION.SDK_INT >= 33) pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
+        else pm.getInstalledPackages(flags)
+
+    override fun refresh(ctx: Context): List<MihonExtension> {
+        initInjekt(ctx)
+        val pm = ctx.packageManager
+        val pkgs = installedPackages(pm, PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA)
+        val result = ArrayList<MihonExtension>()
+        val found = HashMap<String, MihonEngine>()
+        for (p in pkgs) {
+            val isExtension = p.reqFeatures?.any { it.name == FEATURE } == true
+            if (!isExtension) continue
+            result.add(load(ctx, p, found))
+        }
+        engines.clear()
+        engines.putAll(found)
+        return result
+    }
+
+    private fun load(ctx: Context, p: PackageInfo, out: MutableMap<String, MihonEngine>): MihonExtension {
+        val pm = ctx.packageManager
+        val app = p.applicationInfo
+        val versionName = p.versionName ?: ""
+        val versionCode = PackageInfoCompat.getLongVersionCode(p)
+        val lib = versionName.substringBeforeLast('.').toDoubleOrNull() ?: 0.0
+        val label = if (app != null) pm.getApplicationLabel(app).toString() else p.packageName
+        val nsfw = app?.metaData?.getInt("tachiyomi.extension.nsfw", 0) == 1
+        fun fail(msg: String): MihonExtension {
+            AppLog.add("warning", "mihon", msg, source = p.packageName, operation = "load")
+            return MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, emptyList(), msg)
+        }
+        if (app == null) return fail("Extension has no application info")
+        if (lib < LIB_MIN || lib > LIB_MAX) return fail("Unsupported extension API version $versionName (Yomiko supports $LIB_MIN–$LIB_MAX)")
+        return try {
+            val loader = ChildFirstPathClassLoader(app.sourceDir, app.nativeLibraryDir, ctx.classLoader)
+            val classNames = (app.metaData?.getString("tachiyomi.extension.class") ?: "")
+                .split(";").map { it.trim() }.filter { it.isNotEmpty() }
+                .map { if (it.startsWith(".")) p.packageName + it else it }
+            val sources = ArrayList<Source>()
+            for (n in classNames) {
+                when (val obj = Class.forName(n, false, loader).getDeclaredConstructor().newInstance()) {
+                    is Source -> sources.add(obj)
+                    is SourceFactory -> sources.addAll(obj.createSources())
+                }
+            }
+            val installed = ArrayList<InstalledSource>()
+            for (s in sources) {
+                if (s !is CatalogueSource) continue
+                val id = "mihon:${s.id}"
+                out[id] = MihonEngine(s)
+                installed.add(InstalledSource(id, s.name, s.lang, versionName, SourceType.MANGA, null, null, "Mihon extensions"))
+            }
+            MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, installed)
+        } catch (e: Throwable) {
+            AppLog.add("error", "mihon", "Could not load ${p.packageName}: ${e.message}", source = p.packageName, operation = "load",
+                details = e.stackTraceToString().take(1500))
+            MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, emptyList(), e.message ?: e.toString())
+        }
+    }
+
+    override fun engine(sourceId: String): SourceEngine? = engines[sourceId]
+
+    override suspend fun fetchImage(url: String): ByteArray? {
+        val sid = url.removePrefix("mihon://").substringBefore('/')
+        return engines["mihon:$sid"]?.fetchImage(url)
+    }
+
+    companion object {
+        private const val FEATURE = "tachiyomi.extension"
+        private const val LIB_MIN = 1.4
+        private const val LIB_MAX = 1.5
+    }
+}

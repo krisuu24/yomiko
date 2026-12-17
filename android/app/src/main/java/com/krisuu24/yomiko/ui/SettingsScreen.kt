@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -48,7 +49,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen() {
     var tab by rememberSaveable { mutableStateOf(0) }
-    val tabs = listOf("Suwayomi", "Library", "History", "Reader", "Backup", "Logs", "About")
+    val tabs = listOf("Extensions", "Suwayomi", "Library", "History", "Reader", "Backup", "Logs", "About")
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Settings") })
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
@@ -56,12 +57,13 @@ fun SettingsScreen() {
         }
         Box(Modifier.fillMaxSize()) {
             when (tab) {
-                0 -> SuwayomiPane()
-                1 -> LibraryPane()
-                2 -> HistoryPane()
-                3 -> ReaderPane()
-                4 -> BackupPane()
-                5 -> LogsPane()
+                0 -> ExtensionsPane()
+                1 -> SuwayomiPane()
+                2 -> LibraryPane()
+                3 -> HistoryPane()
+                4 -> ReaderPane()
+                5 -> BackupPane()
+                6 -> LogsPane()
                 else -> AboutPane()
             }
         }
@@ -173,6 +175,14 @@ private fun ReaderPane() {
             Text("  Right-to-left (left tap / right swipe = next page)")
         }
         Hint("Scroll: swipe through the chapter. Tap: like scroll, but tapping the right side goes forward and the left side back (tall pages scroll first). One page at a time: a single image, centred and fitted to the screen – tap the sides or swipe to change it. Tap the middle to show or hide the menu. Your position is saved per chapter. A collection or a single title can override this.")
+
+        Text("Novels", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Text size ${Store.novelFontSize}")
+            Slider(value = Store.novelFontSize.toFloat(), onValueChange = { Store.updateNovelFontSize(it.toInt()) },
+                valueRange = 12f..36f, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        }
+        Text("The quick brown fox jumps over the lazy dog.", fontSize = Store.novelFontSize.sp)
 
         Text("Pinned languages", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
         langs.forEach { l ->

@@ -1,5 +1,6 @@
 package com.krisuu24.yomiko
 
+import org.jsoup.Jsoup
 import java.text.Normalizer
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -62,4 +63,13 @@ fun stableHash(s: String): String {
         h *= 1099511628211L
     }
     return java.lang.Long.toHexString(h)
+}
+
+/** Chapter HTML -> readable paragraphs (novels). */
+fun htmlToParagraphs(html: String): List<String> {
+    val doc = Jsoup.parse(html)
+    val ps = doc.select("p").map { it.text().trim() }.filter { it.isNotEmpty() }
+    if (ps.isNotEmpty()) return ps
+    val lines = doc.body().wholeText().lines().map { it.trim() }.filter { it.isNotEmpty() }
+    return if (lines.isEmpty()) listOf(doc.text()) else lines
 }

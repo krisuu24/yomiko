@@ -23,11 +23,35 @@ object PageLoader {
 
     fun cached(url: String): Bitmap? = cache.get(url)
 
+    /** Pages that can be measured from their first bytes (plain http(s) / file URLs). */
+    fun canProbe(url: String): Boolean = url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file:")
+
+    /** Raw image bytes: file, Mihon extension (needs the extension's own client) or plain HTTP. */
+    suspend fun fetchBytes(url: String, headers: Map<String, String>): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            val path = filePath(url)
+            when {
+                path != null -> File(path).readBytes()
+                url.startsWith("mihon://") -> Native.mihon?.fetchImage(url)
+                else -> {
+                    val b = Request.Builder().url(url)
+                    headers.forEach { (k, v) -> b.header(k, v) }
+                    http.newCall(b.build()).execute().use { resp ->
+                        if (resp.code >= 400) null else resp.body.bytes()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun filePath(url: String): String? =
         if (url.startsWith("file:")) android.net.Uri.parse(url).path else null
 
     /** Reads only the first bytes of the image to learn its pixel size. */
     suspend fun probe(url: String, headers: Map<String, String>): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        if (!canProbe(url)) return@withContext null
         try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             val path = filePath(url)
@@ -59,17 +83,7 @@ object PageLoader {
     suspend fun load(url: String, headers: Map<String, String>): Bitmap? = withContext(Dispatchers.IO) {
         cache.get(url)?.let { return@withContext it }
         try {
-            val path = filePath(url)
-            val bytes: ByteArray = if (path != null) {
-                File(path).readBytes()
-            } else {
-                val b = Request.Builder().url(url)
-                headers.forEach { (k, v) -> b.header(k, v) }
-                http.newCall(b.build()).execute().use { resp ->
-                    if (resp.code >= 400) return@withContext null
-                    resp.body?.bytes() ?: return@withContext null
-                }
-            }
+            val bytes = fetchBytes(url, headers) ?: return@withContext null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1

@@ -5,6 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// "Native" sources (QuickJS for LNReader/JS plugins + the Mihon extension host) live in src/native.
+// CI first builds with them; if they fail to compile it rebuilds with -PyomikoNative=false so the app still ships.
+val nativeEnabled = (findProperty("yomikoNative") as String?) != "false"
+
 android {
     namespace = "com.krisuu24.yomiko"
     compileSdk = 35
@@ -47,6 +51,9 @@ android {
     buildFeatures {
         compose = true
     }
+    if (nativeEnabled) {
+        sourceSets.getByName("main").java.srcDir("src/native/java")
+    }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -61,8 +68,18 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.1.0")
+    implementation("org.jsoup:jsoup:1.18.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    if (nativeEnabled) {
+        // LNReader / JS plugins
+        implementation("io.github.dokar3:quickjs-kt:+")
+        // Mihon extension host
+        implementation("io.reactivex:rxjava:1.3.8")
+        implementation("com.github.inorichi.injekt:injekt-core:65b0440")
+        implementation("androidx.preference:preference-ktx:1.2.1")
+    }
 }
