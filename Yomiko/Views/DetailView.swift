@@ -29,6 +29,7 @@ struct DetailView: View {
         guard let i = continueIndex else { return "" }
         let read = item?.read ?? []
         if !read.contains(chapters[i].url), let p = store.progressFor(entry.id, chapters[i].url), p.page > 0 {
+            if type == .novel, p.total > 0 { return "Continue reading · \((p.page + 1) * 100 / p.total)%" }
             return "Continue reading · page \(p.page + 1)/\(p.total)"
         }
         if !chapters.contains(where: { read.contains($0.url) }) { return "Start reading" }

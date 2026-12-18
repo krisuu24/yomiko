@@ -107,6 +107,8 @@ fun DetailScreen(entry: Entry, type: SourceType) {
         if (i == null) "" else {
             val p = Store.progressFor(entry.id, chapters[i].url)
             when {
+                chapters[i].url !in read && p != null && p.page > 0 && type == SourceType.NOVEL && p.total > 0 ->
+                    "Continue reading · ${(p.page + 1) * 100 / p.total}%"
                 chapters[i].url !in read && p != null && p.page > 0 -> "Continue reading · page ${p.page + 1}/${p.total}"
                 chapters.none { it.url in read } -> "Start reading"
                 chapters[i].url in read -> "Read again"

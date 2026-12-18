@@ -152,12 +152,15 @@ data class MihonIndexSource(val name: String = "", val lang: String = "", val id
 data class MihonIndexEntry(
     val name: String,
     val pkg: String,
-    val apk: String,
+    val apk: String = "",
     val lang: String = "",
     val code: Long = 0,
     val version: String = "",
     val nsfw: Int = 0,
-    val sources: List<MihonIndexSource> = emptyList()
+    val sources: List<MihonIndexSource> = emptyList(),
+    val libVersion: String = "",          // extension API, e.g. "1.4" / "1.6" (new index formats)
+    val apkUrl: String? = null,           // absolute APK address (new index formats)
+    val iconUrl: String? = null
 )
 
 /** An installed Mihon extension APK that Yomiko loaded. */

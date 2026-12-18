@@ -3,6 +3,11 @@
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
 ## Unreleased – “Collections & sharing” update
+### Novels (iOS and Android)
+- The text reader **saves where you stopped** (paragraph; Android also the scroll offset) and restores it. A chapter is marked read only when you reach its end.
+- *Continue reading* reopens the chapter you were in at that spot (label shows the percentage) instead of jumping to the next chapter.
+### Android – extension catalogs
+- Mihon repositories: support for Keiyoushi's **`index.pb`** (gzip protobuf), the new `index.json` and the legacy `index.min.json`; stub `index.min.json` falls back to `index.pb`. Entries show their extension API; API 1.6 (KeiSource) extensions are listed but not installable yet.
 ### Android (new, early)
 - **Yomiko for Android** (Kotlin + Jetpack Compose) in `android/`: Suwayomi sources, library with collections and NEW markers, reader with scroll / tap / one-page modes, global search, downloads, history, favourites, pinned languages, `.yomiko` backups shared with iOS, Mihon backup import, logs and share links. CI: *Build Android APK* → `Yomiko-1.0.N-android.apk` (tag `android-v1.0.N`).
 - Android: **LNReader / Yomiko JS plugins** (QuickJS), **novel reader**, **native Mihon extensions** (extension host + installer), Extensions tab in Settings.

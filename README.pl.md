@@ -28,3 +28,16 @@ Podpis darmowego Apple ID ważny jest **7 dni** (AltStore odświeża go sam, gdy
 
 ## Budowanie
 Push na `main` (albo ręczne uruchomienie workflow) tworzy wydanie `v1.0.N` z plikiem IPA i odświeża źródło AltStore na gałęzi `altstore`. W *Settings → Actions → General → Workflow permissions* ustaw **Read and write**.
+
+## Android
+
+Wczesna wersja na Androida (Kotlin + Jetpack Compose) jest w folderze [`android/`](android/README.md): źródła z serwera Suwayomi, biblioteka z katalogami, trzy tryby
+czytania, wyszukiwanie globalne, pobieranie, historia, kopie `.yomiko` zgodne z iOS, linki udostępniania. Dochodzą wtyczki LNReader / JS (QuickJS), czytnik nowel
+(z zapamiętywaniem miejsca) i natywne rozszerzenia Mihon (API 1.4–1.5, katalog Keiyoushi z `index.pb`) – wszystko jeszcze eksperymentalne.
+APK buduje workflow *Build Android APK* (`Yomiko-1.0.N-android.apk`, tag `android-vN`). Pełny opis: [`android/README.md`](android/README.md).
+
+## Licencje i atrybucja
+
+Własny kod Yomiko © Krisuu24. Warstwa zgodności z API rozszerzeń Mihon/Tachiyomi (`android/app/src/native/java/eu/kanade/tachiyomi/`) opiera się na projekcie
+Mihon (Apache License 2.0, Copyright 2015 Javier Tomás) – pliki zachowują atrybucję i oznaczenie zmian, pełny tekst w `LICENSES/Apache-2.0.txt`, lista w
+`THIRD_PARTY_NOTICES.md`. Yomiko nie jest powiązane z Mihon, Tachiyomi, Suwayomi ani LNReader.

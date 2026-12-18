@@ -54,7 +54,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 private const val LNREADER_REPO = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
-private const val KEIYOUSHI_REPO = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"
+private const val KEIYOUSHI_REPO = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
 
 @Composable
 fun ExtensionsPane() {
@@ -139,6 +139,10 @@ fun ExtensionsPane() {
             item {
                 Text("Mihon extensions are separate apps (APK) made by third parties; they run inside Yomiko with its permissions. Install only from repositories you trust.",
                     fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+            item {
+                Text("Yomiko loads extensions built for API 1.4–1.5. Extensions marked “API 1.6” (KeiSource, the newest Keiyoushi format) are listed but can't be installed from here yet.",
+                    fontSize = 12.sp, color = Color(0xFFFF9F0A), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             item { Text("Installed (${Store.mihonExtensions.size})", modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             items(Store.mihonExtensions, key = { "mi-" + it.pkg }) { e ->
@@ -250,16 +254,21 @@ private fun MihonRow(e: MihonIndexEntry, repo: Repo, busy: MutableList<String>, 
     val ctx = LocalContext.current
     val inst = Store.mihonExtensions.firstOrNull { it.pkg == e.pkg }
     val base = repo.url.substringBeforeLast("/")
+    val lib = e.libVersion.toDoubleOrNull() ?: e.version.substringBeforeLast('.').toDoubleOrNull() ?: 0.0
+    val supported = lib in 1.4..1.5
+    val upToDate = inst != null && (inst.versionName == e.version || inst.versionCode >= e.code)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RemoteImage("$base/icon/${e.pkg}.png", emptyMap(), Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)), ContentScale.Fit)
+        RemoteImage(e.iconUrl ?: "$base/icon/${e.pkg}.png", emptyMap(), Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)), ContentScale.Fit)
         Column(Modifier.weight(1f)) {
             Text(e.name.removePrefix("Tachiyomi: "))
-            Text("v${e.version}" + (if (e.nsfw == 1) " · 18+" else "") + " · ${e.sources.size} source${if (e.sources.size == 1) "" else "s"}",
-                fontSize = 12.sp, color = Color.Gray)
+            Text("v${e.version}" + (if (lib > 0) " · API $lib" else "") + (if (e.nsfw == 1) " · 18+" else "") +
+                " · ${e.sources.size} source${if (e.sources.size == 1) "" else "s"}",
+                fontSize = 12.sp, color = if (supported || lib == 0.0) Color.Gray else Color(0xFFFF9F0A))
         }
         if (busy.contains(e.pkg)) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-        else if (inst != null && inst.versionCode >= e.code) Text("Installed", fontSize = 12.sp, color = Color(0xFF34C759))
+        else if (upToDate) Text("Installed", fontSize = 12.sp, color = Color(0xFF34C759))
+        else if (!supported && lib > 0) Text("API $lib", fontSize = 12.sp, color = Color(0xFFFF9F0A))
         else Button(onClick = {
             scope.launch {
                 busy.add(e.pkg)

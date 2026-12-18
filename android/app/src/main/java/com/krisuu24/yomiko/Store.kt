@@ -234,13 +234,42 @@ object Store {
         saveAsync("installed.json", installed)
     }
 
-    suspend fun fetchMihonIndex(repoUrl: String): List<MihonIndexEntry> {
-        val text = httpGet(repoUrl)
-        return try { json.decodeFromString<List<MihonIndexEntry>>(text) }
-        catch (e: Exception) {
-            AppLog.add("error", "mihon", "Not a valid Mihon extension index", operation = "fetchIndex", details = "url: $repoUrl\n${e.message}\n${text.take(300)}")
-            throw AppError("This is not a Mihon extension index (expected index.min.json). $CHECK_LOGS")
+    private suspend fun httpGetBytes(url: String): ByteArray = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url(url).header("User-Agent", "Yomiko").build()
+            SuwayomiEngine.http.newCall(req).execute().use { r ->
+                val bytes = r.body.bytes()
+                if (r.code >= 400) throw AppError("HTTP ${r.code} for $url. $CHECK_LOGS", String(bytes).take(300))
+                bytes
+            }
+        } catch (e: IOException) {
+            throw AppError("Can't reach $url. $CHECK_LOGS", e.message)
+        } catch (e: IllegalArgumentException) {
+            throw AppError("Invalid address: $url")
         }
+    }
+
+    /**
+     * Loads a Mihon extension index: `index.pb` (gzip protobuf, Keiyoushi's real catalog), the new `index.json`,
+     * or the legacy `index.min.json`. If the address points to a stub (Keiyoushi's index.min.json), the neighbouring
+     * index.pb / index.json is used instead.
+     */
+    suspend fun fetchMihonIndex(repoUrl: String): List<MihonIndexEntry> {
+        var list = MihonIndex.parse(httpGetBytes(repoUrl))
+        val isStub = list.size <= 1 && list.any { it.name.contains("migrate", ignoreCase = true) || it.pkg.endsWith(".keiyoushi") }
+        if (list.isEmpty() || isStub) {
+            val base = repoUrl.substringBeforeLast("/")
+            for (alt in listOf("$base/index.pb", "$base/index.json")) {
+                if (alt == repoUrl) continue
+                val l = try { MihonIndex.parse(httpGetBytes(alt)) } catch (e: Exception) { emptyList() }
+                if (l.size > 1) { list = l; break }
+            }
+        }
+        if (list.isEmpty()) {
+            AppLog.add("error", "mihon", "Not a valid Mihon extension index", operation = "fetchIndex", details = "url: $repoUrl")
+            throw AppError("This is not a Mihon extension index (expected index.pb, index.json or index.min.json). $CHECK_LOGS")
+        }
+        return list
     }
 
     suspend fun addMihonRepo(url: String) {
@@ -256,11 +285,10 @@ object Store {
 
     /** Downloads an extension APK (from index.min.json's folder) into the cache; the system installer does the rest. */
     suspend fun downloadApk(repoUrl: String, e: MihonIndexEntry): File = withContext(Dispatchers.IO) {
-        val base = repoUrl.substringBeforeLast("/")
-        val url = "$base/apk/${e.apk}"
+        val url = e.apkUrl ?: (repoUrl.substringBeforeLast("/") + "/apk/" + e.apk)
         try {
             val dir = File(ctx.cacheDir, "apk").apply { mkdirs() }
-            val out = File(dir, e.apk)
+            val out = File(dir, safeId(e.pkg + "-" + e.version) + ".apk")
             val req = Request.Builder().url(url).header("User-Agent", "Yomiko").build()
             SuwayomiEngine.http.newCall(req).execute().use { r ->
                 if (r.code >= 400) throw AppError("HTTP ${r.code} while downloading the extension. $CHECK_LOGS", url)

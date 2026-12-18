@@ -58,6 +58,12 @@ Then add the four GitHub secrets it prints (`ANDROID_KEYSTORE_BASE64`, `ANDROID_
 
 `yomiko://open?s=<source>&u=<title url>&n=<name>` opens a title; `yomiko://add-repo?url=…` saves a repository address (JS repositories are not usable on Android yet). The share page in `server/yomiko-share/` turns `https://your-site/yomiko/t?…` into these links on iPhone and Android.
 
+## Novels: reading position
+
+The text reader remembers where you stopped (paragraph + scroll offset). A chapter counts as read only when you reach its end; *Continue reading*
+then reopens the chapter you were in, at that spot, instead of jumping to the next chapter (the detail screen shows e.g. “Continue reading · 42%”).
+Re-opening a finished chapter starts from the top. Same behaviour in the iOS app.
+
 ## Extensions (Settings → Extensions)
 
 **JS & LNReader sources.** Add a repository address (a JSON index like LNReader's `plugins.min.json`) or tap *Add LNReader repository*.
@@ -67,7 +73,17 @@ Pick sources by language, *Install*. Novels open in the built-in text reader (*S
 asks you to confirm the installation (first time: allow “install unknown apps” for Yomiko). Yomiko then loads the installed extension
 and its sources appear in *Browse*. *Uninstall* removes the APK again.
 
-Limits of the native host (first edition): extension API 1.4–1.5 only (newer Mihon versions may change this), Cloudflare challenges are not
+**Keiyoushi and `index.pb`.** Keiyoushi's real catalog is `index.pb` (gzip-compressed Protocol Buffers; their `index.min.json` is only a stub now).
+*Add Keiyoushi repository* uses `https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb`. Yomiko reads `index.pb`, the new
+`index.json` and the legacy `index.min.json`; if you paste a stub address it automatically uses the neighbouring `index.pb`. Entries show their
+extension API (`API 1.4`, `API 1.6`…). The protobuf is decoded structurally, so if Keiyoushi changes the format and the list comes up empty,
+send the log (*Settings → Logs*).
+
+**Important:** Keiyoushi's current extensions are built for **extension API 1.6 (`KeiSource`)**, a newer API than the 1.4–1.5 one Yomiko's host
+implements. They are listed (so you can see what exists) but their *Install* button is disabled. Extensions still published as 1.4 / 1.5 install
+and load normally. Support for 1.6 needs the new API to be implemented in the host – not done yet.
+
+Limits of the native host (first edition): extension API 1.4–1.5 only, Cloudflare challenges are not
 solved, source filters and per-source settings screens are not available yet, extensions run inside Yomiko with its permissions – install
 only from repositories you trust. For anything that doesn't work natively, the Suwayomi server route still does.
 

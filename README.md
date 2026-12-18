@@ -24,7 +24,9 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/MAKING_REPOS.md](docs/M
 
 ## Android
 
-An early Android edition lives in [`android/`](android/README.md) (Kotlin + Jetpack Compose): Suwayomi sources, library with collections, the same three reading modes, global search, downloads, history, backups compatible with iOS, share links. Builds come from the *Build Android APK* workflow as `Yomiko-1.0.N-android.apk` (release tag `android-v1.0.N`). JS / LNReader sources, novels and the translator are still iOS-only. Mihon extensions can't run natively inside a separate app – on Android they are reached through your Suwayomi server (or use Mihon itself with the Suwayomi extension).
+> Full guide: [`android/README.md`](android/README.md) – install, signing key, extensions (LNReader / JS plugins, native Mihon extensions, `index.pb`), what works and what doesn't.
+
+An early Android edition lives in [`android/`](android/README.md) (Kotlin + Jetpack Compose): Suwayomi sources, library with collections, the same three reading modes, global search, downloads, history, backups compatible with iOS, share links. Builds come from the *Build Android APK* workflow as `Yomiko-1.0.N-android.apk` (release tag `android-v1.0.N`). LNReader / JS plugins (QuickJS), the novel reader and native Mihon extensions (API 1.4–1.5, Keiyoushi `index.pb` catalog) are included but still experimental; the translator and source filters are iOS-only for now. Anything that doesn't work natively can still be reached through your Suwayomi server.
 
 ## Download and install (AltStore)
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -83,6 +84,8 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
     var pages by remember(index) { mutableStateOf<List<String>?>(null) }
     var error by remember(index) { mutableStateOf<String?>(null) }
     var paragraphs by remember(index) { mutableStateOf<List<String>?>(null) }
+    var novelStartIndex by remember(index) { mutableStateOf(0) }
+    var novelStartOffset by remember(index) { mutableStateOf(0) }
     var retryTick by remember { mutableIntStateOf(0) }
     var startPage by remember(index) { mutableIntStateOf(0) }
     var startFrac by remember(index) { mutableDoubleStateOf(0.0) }
@@ -102,9 +105,14 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
             if (type == SourceType.NOVEL) {
                 val html = Store.localContent(entry, chapter)
                     ?: (Store.engine(entry.sourceId) ?: throw AppError("Source is not available. $CHECK_LOGS")).content(chapter.url)
-                paragraphs = com.krisuu24.yomiko.htmlToParagraphs(html)
-                Store.setRead(entry.id, listOf(chapter.url), true)
-                Store.touchHistory(entry, type, chapter, null, null)
+                val paras = com.krisuu24.yomiko.htmlToParagraphs(html)
+                // start where the reader actually stopped (unless the chapter was already finished)
+                val isRead = Store.item(entry.id)?.read?.contains(chapter.url) == true
+                val saved = if (isRead) null else Store.progressFor(entry.id, chapter.url)
+                novelStartIndex = saved?.page?.takeIf { it in paras.indices } ?: 0
+                novelStartOffset = if (saved != null) saved.frac.toInt() else 0
+                paragraphs = paras
+                Store.touchHistory(entry, type, chapter, novelStartIndex + 1, paras.size)
                 return@LaunchedEffect
             }
             val local = if (Store.isDownloaded(entry, chapter)) Store.localPages(entry, chapter) else emptyList()
@@ -153,7 +161,16 @@ fun ReaderScreen(entry: Entry, type: SourceType, chapters: List<Chapter>, startI
                 val ps = paragraphs
                 if (ps == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else key(index, ps) {
-                    NovelReader(ps, index + 1 < chapters.size, { index += 1 }, { bars = !bars }, { if (bars) bars = false })
+                    NovelReader(
+                        ps, index + 1 < chapters.size, novelStartIndex, novelStartOffset,
+                        onNext = { index += 1 },
+                        onProgress = { i, off ->
+                            Store.setProgress(entry.id, chapter.url, i, off.toDouble(), ps.size)   // frac = pixel offset for novels
+                            Store.touchHistory(entry, type, chapter, i + 1, ps.size)
+                        },
+                        onFinished = { Store.setRead(entry.id, listOf(chapter.url), true) },
+                        onToggleBars = { bars = !bars }, onHideBars = { if (bars) bars = false }
+                    )
                 }
             }
             pg == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -408,9 +425,28 @@ fun PageImage(url: String, headers: Map<String, String>, modifier: Modifier, con
 }
 
 @Composable
-private fun NovelReader(paragraphs: List<String>, hasNext: Boolean, onNext: () -> Unit, onToggleBars: () -> Unit, onHideBars: () -> Unit) {
-    val state = rememberLazyListState()
+private fun NovelReader(
+    paragraphs: List<String>, hasNext: Boolean, startIndex: Int, startOffset: Int,
+    onNext: () -> Unit, onProgress: (Int, Int) -> Unit, onFinished: () -> Unit,
+    onToggleBars: () -> Unit, onHideBars: () -> Unit
+) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = startIndex, initialFirstVisibleItemScrollOffset = startOffset)
     LaunchedEffect(state) { snapshotFlow { state.isScrollInProgress }.collect { if (it) onHideBars() } }
+    // remember where the reader is (top visible paragraph + pixel offset)
+    LaunchedEffect(state) {
+        snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (i, off) -> onProgress(i, off) }
+    }
+    // the end of the text stayed in view for a moment -> chapter finished
+    LaunchedEffect(state) {
+        snapshotFlow { state.canScrollForward }.collectLatest { can ->
+            if (!can) {
+                delay(1500)
+                onFinished()
+            }
+        }
+    }
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onToggleBars() }) },

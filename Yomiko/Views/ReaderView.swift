@@ -28,6 +28,12 @@ struct ReaderView: View {
     @State var startFrac = 0.0
     @State var readMarked = false
 
+    // pozycja (nowele): akapit u góry ekranu, zapisywany na bieżąco; rozdział jest "przeczytany" dopiero po dojściu do końca
+    @State var novelStart = 0
+    @State var novelTop = 0
+    @State var novelReady = false
+    @State var novelEndVisible = false
+
     // tłumaczenie
     @AppStorage("targetLang") var targetLang = "pl"
     @State var translated: [String]? = nil
@@ -197,20 +203,80 @@ struct ReaderView: View {
     // MARK: novel
 
     var novelView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                let list = shownParagraphs
-                ForEach(list.indices, id: \.self) { i in
-                    Text(list[i]).font(.system(size: fontSize))
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    let list = shownParagraphs
+                    ForEach(list.indices, id: \.self) { i in
+                        Text(list[i]).font(.system(size: fontSize))
+                            .id(i)
+                            .onAppear {
+                                novelAppeared(i)
+                                if i == list.count - 1 { novelEnd(true) }
+                            }
+                            .onDisappear {
+                                novelDisappeared(i)
+                                if i == list.count - 1 { novelEnd(false) }
+                            }
+                    }
+                    if index + 1 < chapters.count {
+                        Button("Next chapter") { index += 1 }
+                            .buttonStyle(.borderedProminent).padding(24)
+                    }
                 }
-                if index + 1 < chapters.count {
-                    Button("Next chapter") { index += 1 }
-                        .buttonStyle(.borderedProminent).padding(24)
-                }
+                .padding()
             }
-            .padding()
+            .onChange(of: loading) { isLoading in
+                if !isLoading { restoreNovelPosition(proxy) }
+            }
         }
         .id(index)
+    }
+
+    /// Po załadowaniu rozdziału skacze do zapisanego miejsca i dopiero wtedy zaczyna śledzić pozycję.
+    func restoreNovelPosition(_ proxy: ScrollViewProxy) {
+        guard type == .novel, !paragraphs.isEmpty else { return }
+        novelReady = false
+        let target = novelStart
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            if target > 0 { proxy.scrollTo(target, anchor: .top) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                novelTop = target
+                novelReady = true
+                if novelEndVisible { novelEnd(true) }
+            }
+        }
+    }
+
+    func novelAppeared(_ i: Int) {
+        guard novelReady, i < novelTop else { return }      // przewijanie w górę: górny widoczny akapit
+        novelTop = i
+        novelSave()
+    }
+
+    func novelDisappeared(_ i: Int) {
+        guard novelReady, i + 1 > novelTop, i + 1 < paragraphs.count else { return }   // przewijanie w dół
+        novelTop = i + 1
+        novelSave()
+    }
+
+    func novelSave() {
+        guard !readMarked, !paragraphs.isEmpty else { return }
+        store.setProgress(entry.id, chapter.url, page: novelTop, frac: 0, total: paragraphs.count)
+        store.touchHistory(entry, type, chapter, page: novelTop + 1, total: paragraphs.count)
+    }
+
+    /// Koniec tekstu widoczny przez chwilę = rozdział przeczytany.
+    func novelEnd(_ visible: Bool) {
+        novelEndVisible = visible
+        guard visible, novelReady else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if novelEndVisible, !readMarked {
+                readMarked = true
+                store.setRead(entry.id, urls: [chapter.url], read: true)
+            }
+        }
     }
 
     // MARK: translation flow
@@ -320,9 +386,18 @@ struct ReaderView: View {
                     guard let eng = eng else { throw AppError("Source is not installed.") }
                     html = try await eng.content(chapter.url)
                 }
-                paragraphs = htmlToParagraphs(html ?? "")
-                store.setRead(entry.id, urls: [chapter.url], read: true)
-                store.touchHistory(entry, type, chapter, page: nil, total: nil)
+                let paras = htmlToParagraphs(html ?? "")
+                // pozycja startowa: zapisany akapit (jeśli rozdział nieskończony), inaczej od góry
+                let isRead = store.item(entry.id)?.read.contains(chapter.url) ?? false
+                if !isRead, let pr = store.progressFor(entry.id, chapter.url), pr.page < paras.count {
+                    novelStart = pr.page
+                } else {
+                    novelStart = 0
+                }
+                novelTop = novelStart
+                novelReady = false
+                paragraphs = paras
+                store.touchHistory(entry, type, chapter, page: novelStart + 1, total: paras.count)
             }
         } catch {
             self.error = error.localizedDescription
