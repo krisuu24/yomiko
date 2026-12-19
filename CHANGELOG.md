@@ -3,6 +3,8 @@
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
 ## Unreleased – “Collections & sharing” update
+### Android – Kotlin 2.4.21
+- Kotlin, Compose compiler and serialization plugins updated to 2.4.21 (libraries such as quickjs-kt are built with Kotlin 2.4, which older compilers can't read; that made hundreds of unrelated `Unresolved reference` errors). Android Gradle Plugin 8.7.3 and Gradle 8.10.2 stay (Kotlin 2.4 needs AGP ≥ 8.5.2). Removed `-Xcontext-receivers` (can't be combined with context parameters). Gradle cache disabled in CI for the first build.
 ### Android – fix: native build dependency
 - Injekt is now taken from Maven Central (`uy.kohesive.injekt:injekt-core:1.16.1`, what Mihon uses too). The old JitPack coordinates no longer resolve, which made every native build fail before compiling and left CI with the “no native sources” APK.
 ### Android – fix: LNReader / JS runtime

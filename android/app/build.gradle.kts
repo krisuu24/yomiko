@@ -74,8 +74,8 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
         if (vendored) {
-            // Mihon's sources use context parameters / receivers
-            freeCompilerArgs.addAll("-Xcontext-parameters", "-Xcontext-receivers")
+            // Mihon's sources use context parameters (context receivers must NOT be enabled together with them)
+            freeCompilerArgs.add("-Xcontext-parameters")
         }
     }
 }

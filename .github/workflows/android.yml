@@ -30,6 +30,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+          cache-disabled: true      # clean start after the Kotlin upgrade; remove this line to turn the Gradle cache back on
 
       # A stable signing key lets new builds install over old ones. Create it once (see android/README.md)
       # and store it in the repository secrets. Without secrets the build is signed with a throw-away debug key.
