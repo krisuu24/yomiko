@@ -147,9 +147,12 @@ final class Store: ObservableObject {
         }.joined(separator: "&")
     }
 
-    /// Adres strony udostępniania (Settings → Library → Sharing), np. https://example.com/yomiko
+    /// Domyślna strona udostępniania; puste pole w Settings → Library → Sharing = linki yomiko:// bez strony.
+    static let defaultShareBase = "https://terazbedzie.zapto.org/yomiko/share/"
+
+    /// Adres strony udostępniania (Settings → Library → Sharing)
     var shareBase: String {
-        (UserDefaults.standard.string(forKey: "shareBase") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        (UserDefaults.standard.string(forKey: "shareBase") ?? Store.defaultShareBase).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func buildLink(page: String, deep: String, _ items: [(String, String)]) -> URL? {

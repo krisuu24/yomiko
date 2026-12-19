@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LibraryPane: View {
     @EnvironmentObject var store: Store
-    @AppStorage("shareBase") var shareBase = ""
+    @AppStorage("shareBase") var shareBase = Store.defaultShareBase
 
     var titleOverrides: Int { store.readerOverrides.keys.filter { $0.hasPrefix("t:") }.count }
 
@@ -11,14 +11,14 @@ struct LibraryPane: View {
             CollectionsManagerView()
 
             Section {
-                TextField("https://example.com/yomiko", text: $shareBase)
+                TextField(Store.defaultShareBase, text: $shareBase)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             } header: {
                 Text("Sharing")
             } footer: {
-                Text("Address of your share page (see docs/SHARING.md). Share link on a title or repository then creates https://…/yomiko/t?… or …/r?… which opens Yomiko on the other person's phone. Leave empty to share direct yomiko:// links (they only work for people who already have the app).")
+                Text("Address of the share page (default: https://terazbedzie.zapto.org/yomiko/share/). Share link on a title or repository then creates …/t?… or …/r?… which opens Yomiko on the other person's phone. Clear the field to share direct yomiko:// links (they only work for people who already have the app).")
             }
 
             Section {

@@ -3,6 +3,8 @@
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
 ## Unreleased – “Collections & sharing” update
+### Sharing
+- Both apps now default to the share page `https://terazbedzie.zapto.org/yomiko/share/` (Settings → Library → Sharing; clear the field to share plain `yomiko://` links). The share page files live in `…/yomiko/share/`; `nginx-yomiko-share.conf` and the docs are updated, README/AltStore links point to `krisuu24/yomiko`.
 ### Android – Kotlin 2.4.21
 - Kotlin, Compose compiler and serialization plugins updated to 2.4.21 (libraries such as quickjs-kt are built with Kotlin 2.4, which older compilers can't read; that made hundreds of unrelated `Unresolved reference` errors). Android Gradle Plugin 8.7.3 stays (Kotlin 2.4 needs AGP ≥ 8.5.2); CI now uses Gradle 8.14.4 (Kotlin warns that 8.10.2 is deprecated). Removed `-Xcontext-receivers` (can't be combined with context parameters). Gradle cache disabled in CI for the first build.
 ### Android – fix: native build dependency

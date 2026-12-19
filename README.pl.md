@@ -4,6 +4,8 @@ Pełna dokumentacja (po angielsku): [README.md](README.md) · lista zmian: [CHAN
 
 Autor: **Krisuu24**.
 
+**Linki:** repozytorium <https://github.com/krisuu24/yomiko> · wydania <https://github.com/krisuu24/yomiko/releases> · źródło AltStore `https://raw.githubusercontent.com/krisuu24/yomiko/altstore/altstore-source.json` (na iPhonie: `altstore://source?url=https://raw.githubusercontent.com/krisuu24/yomiko/altstore/altstore-source.json`) · strona udostępniania <https://terazbedzie.zapto.org/yomiko/share/>
+
 ## Instalacja (AltStore)
 1. Zainstaluj **AltServer** na komputerze (altstore.io; na Windows najpierw iTunes i iCloud ze strony apple.com), podłącz iPhone’a kablem i włącz *Sync over Wi‑Fi*.
 2. Zainstaluj **AltStore** na iPhonie (ikona AltServer → *Install AltStore*), włącz **Tryb programisty** i zaufaj swojemu Apple ID.

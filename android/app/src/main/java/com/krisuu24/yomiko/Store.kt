@@ -31,6 +31,9 @@ import java.util.concurrent.Executors
 
 /** App-wide state (Compose-observable) and persistence. Mirrors the iOS Store. */
 object Store {
+    /** Share page used until the user types another address (an empty field = direct yomiko:// links). */
+    const val DEFAULT_SHARE_BASE = "https://terazbedzie.zapto.org/yomiko/share/"
+
     private lateinit var ctx: Context
     val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
     private val ioScope = CoroutineScope(SupervisorJob() + Executors.newSingleThreadExecutor().asCoroutineDispatcher())
@@ -49,7 +52,7 @@ object Store {
     var updating by mutableStateOf(false); private set
     var readerMode by mutableStateOf("scroll"); private set
     var readerRtl by mutableStateOf(false); private set
-    var shareBase by mutableStateOf(""); private set
+    var shareBase by mutableStateOf(DEFAULT_SHARE_BASE); private set
     var historyTick by mutableIntStateOf(0); private set
     var mihonExtensions by mutableStateOf(listOf<MihonExtension>()); private set
     var mihonRepos by mutableStateOf(listOf<Repo>()); private set
@@ -102,7 +105,7 @@ object Store {
         val p = prefs()
         readerMode = p.getString("readerMode", "scroll") ?: "scroll"
         readerRtl = p.getBoolean("readerRtl", false)
-        shareBase = p.getString("shareBase", "") ?: ""
+        shareBase = p.getString("shareBase", DEFAULT_SHARE_BASE) ?: DEFAULT_SHARE_BASE
         novelFontSize = p.getInt("novelFontSize", 18)
         autoUpdateCheck = p.getBoolean("autoUpdateCheck", true)
         val url = p.getString("sw_url", null)

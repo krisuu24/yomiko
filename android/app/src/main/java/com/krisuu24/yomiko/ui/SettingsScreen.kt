@@ -149,9 +149,9 @@ private fun LibraryPane() {
 
         Text("Sharing", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(share, { share = it; Store.updateShareBase(it) }, label = { Text("Share page address") }, singleLine = true,
-            placeholder = { Text("https://example.com/yomiko") }, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(Store.DEFAULT_SHARE_BASE) }, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        Hint("Address of your /yomiko/ share page (see docs/SHARING.md). Leave empty to share direct yomiko:// links, which only work for people who already have the app.")
+        Hint("Address of the share page (default: https://terazbedzie.zapto.org/yomiko/share/). Share link then creates …/t?… for a title or …/r?… for a repository, which opens Yomiko on the other phone. Clear the field to share direct yomiko:// links, which only work for people who already have the app.")
 
         Text("Reading mode overrides", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
         Text("$overrides title${if (overrides == 1) "" else "s"} with their own reading mode")

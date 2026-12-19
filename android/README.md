@@ -51,12 +51,12 @@ Then add the four GitHub secrets it prints (`ANDROID_KEYSTORE_BASE64`, `ANDROID_
 1. *Settings → Suwayomi*: enter your server address (and basic-auth login if you use one), **Connect**.
 2. *Browse*: your server's sources, English (and other pinned languages) first; ★ marks favourites; long-press a language header to pin / unpin it.
 3. Open a title → *Add to library*. Long-press a cover or use ⋮ → *Collections & reading mode…*.
-4. *Settings → Reader*: default reading mode. *Settings → Library → Sharing*: set the address of your share page (`https://your-site/yomiko`) so *Share link* produces links that open the app.
+4. *Settings → Reader*: default reading mode. *Settings → Library → Sharing*: set the address of your share page (`https://terazbedzie.zapto.org/yomiko/share`) so *Share link* produces links that open the app.
 5. Something fails? *Settings → Logs → Share report*.
 
 ## Deep links
 
-`yomiko://open?s=<source>&u=<title url>&n=<name>` opens a title; `yomiko://add-repo?url=…` saves a repository address (JS repositories are not usable on Android yet). The share page in `server/yomiko-share/` turns `https://your-site/yomiko/t?…` into these links on iPhone and Android.
+`yomiko://open?s=<source>&u=<title url>&n=<name>` opens a title; `yomiko://add-repo?url=…` saves a repository address (JS repositories are not usable on Android yet). The share page in `server/yomiko-share/` turns `https://terazbedzie.zapto.org/yomiko/share/t?…` into these links on iPhone and Android.
 
 ## Updates
 

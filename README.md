@@ -6,6 +6,8 @@
 
 Yomiko is an iOS reader in the spirit of Mihon and LNReader: add repositories of sources, search all of them at once, download chapters for offline reading, read manga with a smooth reader and translate on the fly. Mihon extensions are supported through your own [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) server.
 
+**Links:** repository <https://github.com/krisuu24/yomiko> · releases <https://github.com/krisuu24/yomiko/releases> · AltStore source `https://raw.githubusercontent.com/krisuu24/yomiko/altstore/altstore-source.json` (on the iPhone: `altstore://source?url=https://raw.githubusercontent.com/krisuu24/yomiko/altstore/altstore-source.json`) · share page <https://terazbedzie.zapto.org/yomiko/share/>
+
 See [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/MAKING_REPOS.md](docs/MAKING_REPOS.md) to build your own source repository, and [README.pl.md](README.pl.md) for a Polish summary.
 
 ## Features
