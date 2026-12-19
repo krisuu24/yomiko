@@ -10,6 +10,11 @@ plugins {
 // "Native" sources (QuickJS for LNReader/JS plugins + the Mihon extension host) live in src/native.
 // CI first builds with them; if they fail to compile it rebuilds with -PyomikoNative=false so the app still ships.
 val nativeEnabled = (findProperty("yomikoNative") as String?) != "false"
+// Which Mihon extension API the native host is built against:
+//   own       - Yomiko's own re-implementation of the 1.4 / 1.5 API (src/mihonapi-own)
+//   vendored  - Mihon's real source-api, copied by tools/vendor_mihon.py (src/mihon-vendored) + the 1.6 adapter (src/mihon16)
+val mihonApi = (findProperty("yomikoMihonApi") as String?) ?: "own"
+val vendored = nativeEnabled && mihonApi == "vendored"
 
 android {
     namespace = "com.krisuu24.yomiko"
@@ -51,7 +56,14 @@ android {
         compose = true
     }
     if (nativeEnabled) {
-        sourceSets.getByName("main").java.srcDir("src/native/java")
+        val main = sourceSets.getByName("main").java
+        main.srcDir("src/native/java")
+        if (vendored) {
+            main.srcDir("src/mihon16/java")
+            main.srcDir("src/mihon-vendored/java")
+        } else {
+            main.srcDir("src/mihonapi-own/java")
+        }
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -61,6 +73,10 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        if (vendored) {
+            // Mihon's sources use context parameters / receivers
+            freeCompilerArgs.addAll("-Xcontext-parameters", "-Xcontext-receivers")
+        }
     }
 }
 
@@ -86,5 +102,12 @@ dependencies {
         implementation("io.reactivex:rxjava:1.3.8")
         implementation("com.github.inorichi.injekt:injekt-core:65b0440")
         implementation("androidx.preference:preference-ktx:1.2.1")
+    }
+    if (vendored) {
+        // things Mihon's own sources need
+        implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.9.0")
+        implementation("com.squareup.okhttp3:okhttp-brotli:5.1.0")
+        implementation("com.squareup.logcat:logcat:+")
+        implementation("androidx.core:core-ktx:1.15.0")
     }
 }

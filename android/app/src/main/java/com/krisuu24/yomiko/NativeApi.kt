@@ -11,6 +11,8 @@ interface JsRuntimeApi {
 
 /** Loads Mihon extension APKs installed on the phone. Implemented in src/native. */
 interface MihonHostApi {
+    /** Highest extension API this build can run (1.5 with Yomiko's own API layer, 1.6 with Mihon's vendored one). */
+    val maxLib: Double
     fun refresh(ctx: Context): List<MihonExtension>
     fun engine(sourceId: String): SourceEngine?
     suspend fun fetchImage(url: String): ByteArray?

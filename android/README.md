@@ -24,9 +24,9 @@ Kotlin + Jetpack Compose. Same package id as the iOS app (`com.krisuu24.yomiko`)
 
 ## Install
 
-1. Open the repository's **Releases** page and download `Yomiko-1.0.N-android.apk` from the newest `android-v1.0.N` release.
+1. Open the **Releases** page ([github.com/krisuu24/yomiko/releases](https://github.com/krisuu24/yomiko/releases)) and download `Yomiko-1.0.N-android.apk` from the newest `android-v1.0.N` release.
 2. Allow “install unknown apps” for your browser / file manager and open the APK.
-3. Optional: add the repository to **Obtainium** to get updates automatically.
+3. Optional: add `https://github.com/krisuu24/yomiko` to **Obtainium** to get updates automatically (it follows the `android-v…` releases).
 
 Android builds are versioned separately from iOS (`android-v…` tags), so the AltStore source is not affected.
 
@@ -58,6 +58,12 @@ Then add the four GitHub secrets it prints (`ANDROID_KEYSTORE_BASE64`, `ANDROID_
 
 `yomiko://open?s=<source>&u=<title url>&n=<name>` opens a title; `yomiko://add-repo?url=…` saves a repository address (JS repositories are not usable on Android yet). The share page in `server/yomiko-share/` turns `https://your-site/yomiko/t?…` into these links on iPhone and Android.
 
+## Updates
+
+Yomiko checks GitHub for a newer `android-v…` release on start (at most every 6 hours) and shows an **Update available** popup: *Download & install*
+(Android asks you to confirm; the APK must be signed with the same key – see *Signing key*), *Release page*, *Skip this version* or *Later*.
+Settings → About has *Check for updates* and a switch to turn the automatic check off. The check only contacts `api.github.com`.
+
 ## Novels: reading position
 
 The text reader remembers where you stopped (paragraph + scroll offset). A chapter counts as read only when you reach its end; *Continue reading*
@@ -79,9 +85,20 @@ and its sources appear in *Browse*. *Uninstall* removes the APK again.
 extension API (`API 1.4`, `API 1.6`…). The protobuf is decoded structurally, so if Keiyoushi changes the format and the list comes up empty,
 send the log (*Settings → Logs*).
 
-**Important:** Keiyoushi's current extensions are built for **extension API 1.6 (`KeiSource`)**, a newer API than the 1.4–1.5 one Yomiko's host
-implements. They are listed (so you can see what exists) but their *Install* button is disabled. Extensions still published as 1.4 / 1.5 install
-and load normally. Support for 1.6 needs the new API to be implemented in the host – not done yet.
+**Extension API 1.6 (`KeiSource`).** Keiyoushi's current extensions need Mihon's newer API (a combined `getMangaUpdate` call, memo data,
+related manga, …). To get the exact API, CI copies Mihon's own `source-api` module at build time (`android/tools/vendor_mihon.py`, Apache-2.0, see
+`THIRD_PARTY_NOTICES.md`) and builds Yomiko's host against it; a small adapter (`src/mihon16`) talks to it by reflection where the 1.6 shapes
+aren't certain. CI tries three builds in order and ships the first that compiles – the release name tells which one you got:
+
+| Release name | What it is |
+|---|---|
+| `Yomiko Android 1.0.N (Mihon API 1.6)` | Mihon's real API, extensions 1.4 – 1.6 can load |
+| `… (Mihon API 1.4-1.5)` | Yomiko's own API layer, extensions 1.4 – 1.5 only; 1.6 entries are listed but not installable |
+| `… (no native sources)` | no LNReader/JS plugins and no Mihon extensions |
+
+The *Vendor Mihon source-api* step uploads an artifact `vendor-report` (file tree of `source-api`, copied files, imports that couldn't be
+resolved, and the API signatures) – send it together with the `e:` lines of the failed build step if the 1.6 build doesn't compile.
+Memo data of a title is kept in memory only (lost when the app restarts).
 
 Limits of the native host (first edition): extension API 1.4–1.5 only, Cloudflare challenges are not
 solved, source filters and per-source settings screens are not available yet, extensions run inside Yomiko with its permissions – install

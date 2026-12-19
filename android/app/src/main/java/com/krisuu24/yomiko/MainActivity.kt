@@ -42,6 +42,7 @@ import com.krisuu24.yomiko.ui.ReaderScreen
 import com.krisuu24.yomiko.ui.SearchScreen
 import com.krisuu24.yomiko.ui.SettingsScreen
 import com.krisuu24.yomiko.ui.SourceScreen
+import com.krisuu24.yomiko.ui.UpdateDialog
 import com.krisuu24.yomiko.ui.YomikoTheme
 
 sealed class Screen {
@@ -82,6 +83,10 @@ fun Root() {
     val nav = remember { Nav(push = { stack.add(it) }, pop = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }) }
 
     BackHandler(enabled = stack.isNotEmpty()) { nav.pop() }
+
+    // new version on GitHub -> popup
+    LaunchedEffect(Unit) { Store.checkForUpdate(false) }
+    Store.update?.let { UpdateDialog(it) }
 
     // a title opened from a shared link
     LaunchedEffect(Store.pendingOpen) {

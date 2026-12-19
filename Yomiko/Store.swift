@@ -7,6 +7,7 @@ final class Store: ObservableObject {
     @Published var installed: [InstalledSource] = [] { didSet { Self.save(installed, "installed.json") } }
     @Published var library: [LibraryItem] = [] { didSet { Self.save(library, "library.json") } }
     @Published var message: String?
+    @Published var update: UpdateInfo?        // nowa wersja na GitHubie (okienko)
     @Published var updating = false
     @Published var pendingOpen: PendingOpen? = nil
     @Published var collections: [LibraryCollection] = [] {

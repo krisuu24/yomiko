@@ -25,6 +25,26 @@ struct RootView: View {
             .environmentObject(store)
             .environmentObject(downloads)
         }
+        .task { await store.checkForUpdate(manual: false) }
+        .background(
+            // osobny widok, żeby dwa alerty nie przeszkadzały sobie nawzajem
+            Color.clear.alert("Update available",
+                              isPresented: Binding(get: { store.update != nil }, set: { if !$0 { store.update = nil } }),
+                              presenting: store.update) { u in
+                Button("Open AltStore") {
+                    if let url = URL(string: "altstore://") { UIApplication.shared.open(url) }
+                    store.update = nil
+                }
+                Button("Release page") {
+                    UIApplication.shared.open(u.pageURL)
+                    store.update = nil
+                }
+                Button("Skip this version") { store.skipUpdate(u) }
+                Button("Later", role: .cancel) { store.update = nil }
+            } message: { u in
+                Text("Yomiko \(u.version) is available on GitHub (you have \(Updater.currentVersion())). AltStore offers it in My Apps → Updates once it has refreshed the Yomiko source.\n\n\(u.notes)")
+            }
+        )
         .alert("Yomiko", isPresented: Binding(get: { store.message != nil },
                                                set: { if !$0 { store.message = nil } })) {
             Button("OK", role: .cancel) {}

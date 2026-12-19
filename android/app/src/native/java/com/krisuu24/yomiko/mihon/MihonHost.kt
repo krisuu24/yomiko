@@ -25,6 +25,8 @@ import java.util.concurrent.ConcurrentHashMap
 /** Finds Mihon / Tachiyomi extension APKs installed on the phone and loads their sources. Found by reflection. */
 class MihonHost : MihonHostApi {
 
+    override val maxLib: Double = MihonConfig.LIB_MAX
+
     private val engines = ConcurrentHashMap<String, MihonEngine>()
     private var initialized = false
 
@@ -80,7 +82,7 @@ class MihonHost : MihonHostApi {
             return MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, emptyList(), msg)
         }
         if (app == null) return fail("Extension has no application info")
-        if (lib < LIB_MIN || lib > LIB_MAX) return fail("Unsupported extension API version $versionName (Yomiko supports $LIB_MIN–$LIB_MAX)")
+        if (lib < MihonConfig.LIB_MIN || lib > MihonConfig.LIB_MAX) return fail("Unsupported extension API version $versionName (this build supports ${MihonConfig.API_NAME})")
         return try {
             val loader = ChildFirstPathClassLoader(app.sourceDir, app.nativeLibraryDir, ctx.classLoader)
             val classNames = (app.metaData?.getString("tachiyomi.extension.class") ?: "")
@@ -117,7 +119,5 @@ class MihonHost : MihonHostApi {
 
     companion object {
         private const val FEATURE = "tachiyomi.extension"
-        private const val LIB_MIN = 1.4
-        private const val LIB_MAX = 1.5
     }
 }

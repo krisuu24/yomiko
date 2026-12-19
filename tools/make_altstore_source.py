@@ -11,7 +11,7 @@ import json, os, re, sys, pathlib
 
 releases = json.load(open(sys.argv[1]))
 out_path = pathlib.Path(sys.argv[2])
-repo = os.environ.get("GITHUB_REPOSITORY", "USER/REPO")
+repo = os.environ.get("GITHUB_REPOSITORY", "krisuu24/yomiko")
 raw = f"https://raw.githubusercontent.com/{repo}/altstore"
 
 root = pathlib.Path(__file__).resolve().parent.parent

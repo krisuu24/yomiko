@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct AboutPane: View {
+    @EnvironmentObject var store: Store
+    @AppStorage("autoUpdateCheck") private var autoUpdateCheck = true
+
     var version: String {
         let info = Bundle.main.infoDictionary
         let v = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -23,6 +26,13 @@ struct AboutPane: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+            }
+
+            Section("Updates") {
+                Button("Check for updates") { Task { await store.checkForUpdate(manual: true) } }
+                Toggle("Check automatically", isOn: $autoUpdateCheck)
+                Text("Updates are installed through AltStore. The popup tells you when a newer version is on GitHub.")
+                    .font(.footnote).foregroundColor(.secondary)
             }
 
             Section("Credits") {

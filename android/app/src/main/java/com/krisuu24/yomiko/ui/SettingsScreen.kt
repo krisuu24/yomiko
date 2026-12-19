@@ -205,6 +205,12 @@ private fun AboutPane() {
         Text("Yomiko", style = MaterialTheme.typography.headlineMedium)
         Text("Manga & novel reader – Android edition (early)", color = Color.Gray)
         Text("Version ${Store.versionName()}", fontSize = 12.sp, color = Color.Gray)
+        val scope = rememberCoroutineScope()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { scope.launch { Store.checkForUpdate(true) } }) { Text("Check for updates") }
+            Switch(checked = Store.autoUpdateCheck, onCheckedChange = { Store.updateAutoCheck(it) }, modifier = Modifier.padding(start = 12.dp))
+            Text("  Check automatically", fontSize = 13.sp)
+        }
         Text("Created by Krisuu24", style = MaterialTheme.typography.titleMedium)
         Text("Credits", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
         Text("Krisuu24 – author and maintainer of Yomiko\nSuwayomi – server that runs Mihon extensions\nMihon & Keiyoushi – extension ecosystem the Suwayomi sources come from\nLNReader – plugin format used by the iOS app\nJetpack Compose, OkHttp, Coil, kotlinx.serialization")

@@ -3,9 +3,14 @@
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
 ## Unreleased – “Collections & sharing” update
+### Update popup (iOS and Android)
+- On start (at most every 6 hours) Yomiko asks GitHub (`api.github.com/repos/krisuu24/yomiko/releases`) for a newer release and shows an **“Update available”** popup with the release notes. Android: *Download & install* straight from the release (or *Release page*); iOS: *Open AltStore* / *Release page*. *Skip this version* silences that version; *Later* asks again next time.
+- Settings → About: *Check for updates* and an on/off switch for the automatic check. iOS releases are `v1.0.N`, Android releases `android-v1.0.N`; each app only looks at its own.
 ### Novels (iOS and Android)
 - The text reader **saves where you stopped** (paragraph; Android also the scroll offset) and restores it. A chapter is marked read only when you reach its end.
 - *Continue reading* reopens the chapter you were in at that spot (label shows the percentage) instead of jumping to the next chapter.
+### Android – extension API 1.6
+- CI copies Mihon's real `source-api` (Apache-2.0) at build time and builds the native host against it so Keiyoushi's API 1.6 (KeiSource) extensions can load; three build tiers with automatic fallback (vendored 1.6 → own 1.4–1.5 layer → no native). Diagnostics: `vendor-report` artifact.
 ### Android – extension catalogs
 - Mihon repositories: support for Keiyoushi's **`index.pb`** (gzip protobuf), the new `index.json` and the legacy `index.min.json`; stub `index.min.json` falls back to `index.pb`. Entries show their extension API; API 1.6 (KeiSource) extensions are listed but not installable yet.
 ### Android (new, early)

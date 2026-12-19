@@ -8,8 +8,8 @@ Autor: **Krisuu24**.
 1. Zainstaluj **AltServer** na komputerze (altstore.io; na Windows najpierw iTunes i iCloud ze strony apple.com), podłącz iPhone’a kablem i włącz *Sync over Wi‑Fi*.
 2. Zainstaluj **AltStore** na iPhonie (ikona AltServer → *Install AltStore*), włącz **Tryb programisty** i zaufaj swojemu Apple ID.
 3. W AltStore: **Browse → Sources → „+”** i wklej
-   `https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json`
-   (podstaw swoje `USER/REPO`). Otwórz **Yomiko → Versions** i zainstaluj najnowszą albo dowolną starszą wersję – każdy build zostaje dostępny.
+   `https://raw.githubusercontent.com/krisuu24/yomiko/altstore/altstore-source.json`
+   (źródło generuje workflow budowania iOS w repozytorium [krisuu24/yomiko](https://github.com/krisuu24/yomiko)). Otwórz **Yomiko → Versions** i zainstaluj najnowszą albo dowolną starszą wersję – każdy build zostaje dostępny.
 4. Bez źródła: pobierz `Yomiko-x.y.z-ios.ipa` z **Releases**, zapisz w Plikach i dodaj przez AltStore → *My Apps → „+”*.
 
 **Uwaga: identyfikator aplikacji zmienił się na `com.krisuu24.yomiko`** – iOS traktuje to jako nową aplikację (puste dane). Przed przejściem wyeksportuj kopię w starej wersji (*Settings → Backup → Export*) i zaimportuj ją w nowej, potem zainstaluj ponownie źródła i połącz Suwayomi.

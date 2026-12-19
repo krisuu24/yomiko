@@ -48,17 +48,44 @@ jobs:
             echo "::warning::No ANDROID_KEYSTORE_BASE64 secret - signing with a throw-away debug key. Updates will not install over previous builds."
           fi
 
-      # First try the full build (QuickJS for LNReader/JS plugins + the Mihon extension host).
-      # If those native parts fail to compile, still ship an APK without them (and say so in the release).
-      - name: Build release APK (full)
-        id: full
+      # Tier 0: copy Mihon's real extension API (needed for API 1.6 / KeiSource extensions). Diagnostics go to the log and an artifact.
+      - name: Vendor Mihon source-api
+        id: vendor
         continue-on-error: true
-        run: gradle :app:assembleRelease --no-daemon --stacktrace -PyomikoVersionName="$VERSION" -PyomikoVersionCode="${{ github.run_number }}"
+        run: python3 tools/vendor_mihon.py
 
-      - name: Build release APK (fallback without native sources)
-        if: steps.full.outcome == 'failure'
+      - name: Upload vendoring report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-report
+          path: android/vendor-report.txt
+          if-no-files-found: ignore
+
+      # Tier 1: native sources + Mihon's own API (extension API 1.4 - 1.6)
+      - name: Build release APK (Mihon API 1.6)
+        id: v16
+        if: steps.vendor.outcome == 'success'
+        continue-on-error: true
         run: |
-          echo "::warning::Native sources (QuickJS / Mihon host) failed to compile - building without them. See the 'Build release APK (full)' step for the errors (lines starting with e:)."
+          gradle :app:assembleRelease --no-daemon --stacktrace -PyomikoMihonApi=vendored -PyomikoVersionName="$VERSION" -PyomikoVersionCode="${{ github.run_number }}"
+          echo "FLAVOR= (Mihon API 1.6)" >> "$GITHUB_ENV"
+
+      # Tier 2: native sources + Yomiko's own API layer (extension API 1.4 - 1.5)
+      - name: Build release APK (own API 1.4-1.5)
+        id: own
+        if: steps.v16.outcome != 'success'
+        continue-on-error: true
+        run: |
+          echo "::warning::Build with Mihon's vendored API failed or was skipped - building with Yomiko's own 1.4-1.5 API layer. See the previous step for the errors (lines starting with e:)."
+          gradle :app:assembleRelease --no-daemon --stacktrace -PyomikoMihonApi=own -PyomikoVersionName="$VERSION" -PyomikoVersionCode="${{ github.run_number }}"
+          echo "FLAVOR= (Mihon API 1.4-1.5)" >> "$GITHUB_ENV"
+
+      # Tier 3: no native sources at all (the app still ships)
+      - name: Build release APK (fallback without native sources)
+        if: steps.v16.outcome != 'success' && steps.own.outcome != 'success'
+        run: |
+          echo "::warning::Native sources (QuickJS / Mihon host) failed to compile - building without them. See the earlier steps for the errors (lines starting with e:)."
           gradle :app:assembleRelease --no-daemon --stacktrace -PyomikoNative=false -PyomikoVersionName="$VERSION" -PyomikoVersionCode="${{ github.run_number }}"
           echo "FLAVOR= (no native sources)" >> "$GITHUB_ENV"
 

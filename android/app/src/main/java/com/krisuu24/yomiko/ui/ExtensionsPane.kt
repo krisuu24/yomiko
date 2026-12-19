@@ -140,8 +140,8 @@ fun ExtensionsPane() {
                 Text("Mihon extensions are separate apps (APK) made by third parties; they run inside Yomiko with its permissions. Install only from repositories you trust.",
                     fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
-            item {
-                Text("Yomiko loads extensions built for API 1.4–1.5. Extensions marked “API 1.6” (KeiSource, the newest Keiyoushi format) are listed but can't be installed from here yet.",
+            if ((Native.mihon?.maxLib ?: 1.5) < 1.6) item {
+                Text("This build loads extensions built for API 1.4–1.5. Extensions marked “API 1.6” (KeiSource, the newest Keiyoushi format) are listed but can't be installed from here.",
                     fontSize = 12.sp, color = Color(0xFFFF9F0A), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             item { Text("Installed (${Store.mihonExtensions.size})", modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
@@ -255,7 +255,7 @@ private fun MihonRow(e: MihonIndexEntry, repo: Repo, busy: MutableList<String>, 
     val inst = Store.mihonExtensions.firstOrNull { it.pkg == e.pkg }
     val base = repo.url.substringBeforeLast("/")
     val lib = e.libVersion.toDoubleOrNull() ?: e.version.substringBeforeLast('.').toDoubleOrNull() ?: 0.0
-    val supported = lib in 1.4..1.5
+    val supported = lib in 1.4..(Native.mihon?.maxLib ?: 1.5)
     val upToDate = inst != null && (inst.versionName == e.version || inst.versionCode >= e.code)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {

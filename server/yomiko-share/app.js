@@ -5,9 +5,9 @@
   "use strict";
 
   var CONFIG = {
-    altstoreSource: "https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json",
-    releases: "https://github.com/USER/REPO/releases",
-    repo: "https://github.com/USER/REPO"          // used for the Obtainium link on Android
+    altstoreSource: "https://raw.githubusercontent.com/krisuu24/yomiko/altstore/altstore-source.json",
+    releases: "https://github.com/krisuu24/yomiko/releases",
+    repo: "https://github.com/krisuu24/yomiko"          // used for the Obtainium link on Android
   };
 
   function $(id) { return document.getElementById(id); }

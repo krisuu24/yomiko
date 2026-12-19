@@ -54,6 +54,8 @@ object Store {
     var mihonExtensions by mutableStateOf(listOf<MihonExtension>()); private set
     var mihonRepos by mutableStateOf(listOf<Repo>()); private set
     var novelFontSize by mutableIntStateOf(18); private set
+    var update by mutableStateOf<UpdateInfo?>(null); private set
+    var autoUpdateCheck by mutableStateOf(true); private set
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     // ---- non-observable (read on demand) ----
@@ -102,6 +104,7 @@ object Store {
         readerRtl = p.getBoolean("readerRtl", false)
         shareBase = p.getString("shareBase", "") ?: ""
         novelFontSize = p.getInt("novelFontSize", 18)
+        autoUpdateCheck = p.getBoolean("autoUpdateCheck", true)
         val url = p.getString("sw_url", null)
         if (url != null) suwayomi = SuwayomiConfig(url, p.getString("sw_user", "") ?: "")
     }
@@ -115,6 +118,34 @@ object Store {
 
     fun updateReaderMode(m: String) { readerMode = m; prefs().edit().putString("readerMode", m).apply() }
     fun updateReaderRtl(b: Boolean) { readerRtl = b; prefs().edit().putBoolean("readerRtl", b).apply() }
+    fun updateAutoCheck(on: Boolean) { autoUpdateCheck = on; prefs().edit().putBoolean("autoUpdateCheck", on).apply() }
+
+    fun dismissUpdate(skip: Boolean) {
+        val u = update
+        if (skip && u != null) prefs().edit().putString("skippedUpdate", u.version).apply()
+        update = null
+    }
+
+    /** Asks GitHub for a newer release. Automatic checks run at most every 6 hours and respect "skip this version". */
+    suspend fun checkForUpdate(manual: Boolean) {
+        if (!manual) {
+            if (!autoUpdateCheck) return
+            if (System.currentTimeMillis() - prefs().getLong("lastUpdateCheck", 0L) < 6 * 3600 * 1000L) return
+        }
+        try {
+            val info = Updater.latest()
+            prefs().edit().putLong("lastUpdateCheck", System.currentTimeMillis()).apply()
+            if (info != null && Updater.isNewer(info.version, versionName())) {
+                if (manual || prefs().getString("skippedUpdate", "") != info.version) update = info
+            } else if (manual) {
+                message = "You're on the latest version (${versionName()})."
+            }
+        } catch (e: Exception) {
+            AppLog.add("warning", "update", e.message ?: "update check failed", operation = "checkForUpdate")
+            if (manual) message = e.message
+        }
+    }
+
     fun updateNovelFontSize(n: Int) { novelFontSize = n.coerceIn(12, 36); prefs().edit().putInt("novelFontSize", novelFontSize).apply() }
     fun updateShareBase(s: String) { shareBase = s.trim(); prefs().edit().putString("shareBase", shareBase).apply() }
 
