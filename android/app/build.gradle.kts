@@ -100,7 +100,7 @@ dependencies {
         implementation("io.github.dokar3:quickjs-kt:+")
         // Mihon extension host
         implementation("io.reactivex:rxjava:1.3.8")
-        implementation("com.github.inorichi.injekt:injekt-core:65b0440")
+        implementation("uy.kohesive.injekt:injekt-core:1.16.1")      // Maven Central (the JitPack coordinates are gone); same package names as Mihon uses
         implementation("androidx.preference:preference-ktx:1.2.1")
     }
     if (vendored) {

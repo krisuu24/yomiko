@@ -10,7 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Injekt (used by Mihon extensions) is only published on JitPack
+        // kept for libraries that are only published on JitPack
         maven("https://jitpack.io") { content { includeGroupByRegex("com\\.github\\..*") } }
     }
 }

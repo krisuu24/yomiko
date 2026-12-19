@@ -3,6 +3,8 @@
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
 ## Unreleased – “Collections & sharing” update
+### Android – fix: native build dependency
+- Injekt is now taken from Maven Central (`uy.kohesive.injekt:injekt-core:1.16.1`, what Mihon uses too). The old JitPack coordinates no longer resolve, which made every native build fail before compiling and left CI with the “no native sources” APK.
 ### Android – fix: LNReader / JS runtime
 - QuickJS code reworked to the documented `quickJs { }` form with wildcard imports (the old import of `evaluate` didn't exist in current library versions and made the native build fail, so CI shipped the “no native sources” APK). Settings → About → *This build* and the Extensions tab now say exactly why JS / Mihon support is missing.
 ### Update popup (iOS and Android)
