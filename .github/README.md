@@ -33,7 +33,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/MAKING_REPOS.md](docs/M
 4. **Add the Yomiko source** in AltStore: *Browse → Sources → “+”* and paste
 
    ```
-   https://raw.githubusercontent.com/USER/REPO/altstore/altstore-source.json
+   https://raw.githubusercontent.com/krisuu24/yomiko/altstore/altstore-source.json
    ```
 
    (replace `USER/REPO` with the repository this project is published in). Then open **Yomiko → Versions** and install the newest version – or any older one, every build stays available.
