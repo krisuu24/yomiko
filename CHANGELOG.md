@@ -3,6 +3,8 @@
 All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the entries below group them by feature milestone, newest first.
 
 ## Unreleased – “Collections & sharing” update
+### Android – fix: LNReader / JS runtime
+- QuickJS code reworked to the documented `quickJs { }` form with wildcard imports (the old import of `evaluate` didn't exist in current library versions and made the native build fail, so CI shipped the “no native sources” APK). Settings → About → *This build* and the Extensions tab now say exactly why JS / Mihon support is missing.
 ### Update popup (iOS and Android)
 - On start (at most every 6 hours) Yomiko asks GitHub (`api.github.com/repos/krisuu24/yomiko/releases`) for a newer release and shows an **“Update available”** popup with the release notes. Android: *Download & install* straight from the release (or *Release page*); iOS: *Open AltStore* / *Release page*. *Skip this version* silences that version; *Later* asks again next time.
 - Settings → About: *Check for updates* and an on/off switch for the automatic check. iOS releases are `v1.0.N`, Android releases `android-v1.0.N`; each app only looks at its own.

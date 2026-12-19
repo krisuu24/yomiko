@@ -1,10 +1,8 @@
 package com.krisuu24.yomiko.js
 
 import android.util.Base64
-import com.dokar.quickjs.QuickJs
-import com.dokar.quickjs.binding.asyncFunction
-import com.dokar.quickjs.binding.function
-import com.dokar.quickjs.evaluate
+import com.dokar.quickjs.*
+import com.dokar.quickjs.binding.*
 import com.krisuu24.yomiko.AppError
 import com.krisuu24.yomiko.AppLog
 import com.krisuu24.yomiko.CHECK_LOGS
@@ -15,10 +13,13 @@ import com.krisuu24.yomiko.ListResult
 import com.krisuu24.yomiko.SourceEngine
 import com.krisuu24.yomiko.Store
 import com.krisuu24.yomiko.shortMessage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -60,19 +61,27 @@ private class MemCookieJar : CookieJar {
     override fun loadForRequest(url: HttpUrl): List<Cookie> = jar[url.host].orEmpty().filter { it.matches(url) }
 }
 
-/** Runs one Yomiko / LNReader plugin in its own QuickJS instance. */
-class JsSourceEngine private constructor(
-    private val sourceId: String,
-    private val qjs: QuickJs,
-    private val dom: JsDom
-) : SourceEngine {
-    private val mutex = Mutex()
+/**
+ * Runs one Yomiko / LNReader plugin in its own QuickJS instance.
+ *
+ * The instance lives inside one coroutine (the documented `quickJs { }` form) that answers requests sent through a channel,
+ * so every call into QuickJS happens sequentially in the same place - no thread-safety questions, no reliance on how a
+ * long-lived instance is created in a given library version.
+ */
+class JsSourceEngine private constructor(private val sourceId: String) : SourceEngine {
+    private class Request(val code: String, val result: CompletableDeferred<String>)
+
+    private val dom = JsDom()
+    private val requests = Channel<Request>(Channel.UNLIMITED)
+    private val ready = CompletableDeferred<Unit>()
+    @Volatile private var failure: Throwable? = null
     private val parser = Json { ignoreUnknownKeys = true }
     override var headers: Map<String, String> = emptyMap()
         private set
 
     companion object {
         private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val client: OkHttpClient = OkHttpClient.Builder()
             .cookieJar(MemCookieJar())
             .connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
@@ -81,35 +90,13 @@ class JsSourceEngine private constructor(
         private fun asset(name: String) = Store.appContext().assets.open(name).bufferedReader().use { it.readText() }
 
         suspend fun create(sourceId: String, code: String): JsSourceEngine {
-            val qjs = QuickJs.create(Dispatchers.Default)
-            val dom = JsDom()
-            val engine = JsSourceEngine(sourceId, qjs, dom)
+            val engine = JsSourceEngine(sourceId)
+            engine.start(code)
             try {
-                qjs.function("__log") { args -> android.util.Log.d("YomikoJS[$sourceId]", args.joinToString(" ")); null }
-                qjs.function("__dom") { args -> dom.op(args[0] as String, (args[1] as Number).toInt(), args[2] as String, args[3] as String) }
-                qjs.function("__selectAll") { args -> dom.selectAll(args[0] as String, args[1] as String) }
-                qjs.asyncFunction("__sleep") { args -> delay((args[0] as Number).toLong()); null }
-                qjs.asyncFunction("__fetchText") { args -> fetchText(args[0] as String, args[1] as String) }
-                qjs.asyncFunction("__fetchRaw") { args -> fetchRaw(args[0] as String, args[1] as String) }
-
-                qjs.evaluate<Any?>(asset("prelude.js"))
-                if (code.contains("popularNovels")) {            // LNReader plugin (CommonJS)
-                    qjs.evaluate<Any?>(asset("lnshim.js"))
-                    qjs.evaluate<Any?>(
-                        "(function(){ var module = {exports:{}}; (function(exports, module, require){\n" + code +
-                            "\n})(module.exports, module, __require); __initLN(module.exports); })();"
-                    )
-                } else {
-                    qjs.evaluate<Any?>(code)                      // Yomiko plugin: var source = {...}
-                }
-                val ok = qjs.evaluate<Boolean>("typeof source !== 'undefined' && source !== null")
-                if (!ok) throw AppError("The source did not define a `source` object. $CHECK_LOGS")
-                val h = qjs.evaluate<String>("source.headers ? JSON.stringify(source.headers) : '{}'")
-                engine.headers = engine.parser.parseToJsonElement(h).jsonObject.mapValues { it.value.jsonPrimitive.content }
+                engine.ready.await()
             } catch (e: Throwable) {
                 AppLog.add("error", "source", "Could not load the source: ${e.message}", source = sourceId, operation = "load",
                     details = "type: ${if (code.contains("popularNovels")) "LNReader plugin" else "Yomiko plugin"}\n${e.stackTraceToString().take(1500)}")
-                runCatching { qjs.close() }
                 throw if (e is AppError) e else AppError(shortMessage(e.message ?: "load failed") + " $CHECK_LOGS", e.message)
             }
             return engine
@@ -153,9 +140,57 @@ class JsSourceEngine private constructor(
         }
     }
 
+    private fun start(code: String) {
+        val isLN = code.contains("popularNovels")
+        scope.launch {
+            try {
+                quickJs {
+                    function("__log") { args -> android.util.Log.d("YomikoJS[$sourceId]", args.joinToString(" ")); null }
+                    function("__dom") { args -> dom.op(args[0] as String, (args[1] as Number).toInt(), args[2] as String, args[3] as String) }
+                    function("__selectAll") { args -> dom.selectAll(args[0] as String, args[1] as String) }
+                    asyncFunction("__sleep") { args -> delay((args[0] as Number).toLong()); null }
+                    asyncFunction("__fetchText") { args -> fetchText(args[0] as String, args[1] as String) }
+                    asyncFunction("__fetchRaw") { args -> fetchRaw(args[0] as String, args[1] as String) }
+
+                    evaluate<Any?>(asset("prelude.js"))
+                    if (isLN) {                                   // LNReader plugin (CommonJS)
+                        evaluate<Any?>(asset("lnshim.js"))
+                        evaluate<Any?>(
+                            "(function(){ var module = {exports:{}}; (function(exports, module, require){\n" + code +
+                                "\n})(module.exports, module, __require); __initLN(module.exports); })();"
+                        )
+                    } else {
+                        evaluate<Any?>(code)                      // Yomiko plugin: var source = {...}
+                    }
+                    val ok = evaluate<Boolean>("typeof source !== 'undefined' && source !== null")
+                    if (!ok) throw AppError("The source did not define a `source` object. $CHECK_LOGS")
+                    val h = evaluate<String>("source.headers ? JSON.stringify(source.headers) : '{}'")
+                    headers = parser.parseToJsonElement(h).jsonObject.mapValues { it.value.jsonPrimitive.content }
+                    ready.complete(Unit)
+
+                    for (r in requests) {
+                        try {
+                            r.result.complete(evaluate<String>(r.code))
+                        } catch (e: Throwable) {
+                            r.result.completeExceptionally(e)
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                failure = e
+                ready.completeExceptionally(e)
+                requests.close()
+                while (true) {                                           // nobody left to answer: fail what is waiting
+                    val r = requests.tryReceive().getOrNull() ?: break
+                    r.result.completeExceptionally(e)
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ calls
 
-    private suspend fun call(name: String, args: List<Any?>): String = mutex.withLock {
+    private suspend fun call(name: String, args: List<Any?>): String {
         try {
             val argsJson = buildJsonArray {
                 for (a in args) when (a) {
@@ -166,7 +201,14 @@ class JsSourceEngine private constructor(
                     else -> add(a.toString())
                 }
             }.toString()
-            qjs.evaluate<String>("await __callJson(${JsonPrimitive(name)}, ${JsonPrimitive(argsJson)})")
+            failure?.let { throw it }
+            val r = Request("await __callJson(${JsonPrimitive(name)}, ${JsonPrimitive(argsJson)})", CompletableDeferred())
+            try {
+                requests.send(r)
+            } catch (c: kotlinx.coroutines.channels.ClosedSendChannelException) {
+                throw failure ?: c
+            }
+            return r.result.await()
         } catch (e: Throwable) {
             AppLog.add("error", "source", e.message ?: "plugin error", source = sourceId, operation = name,
                 details = "source: $sourceId\nmethod: $name\nargs: ${args.toString().take(300)}\n${e.stackTraceToString().take(1200)}")

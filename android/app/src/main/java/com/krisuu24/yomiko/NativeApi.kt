@@ -23,16 +23,36 @@ interface MihonHostApi {
  * They are looked up by reflection so the rest of the app builds either way.
  */
 object Native {
+    private val errors = HashMap<String, String>()
+
     private fun <T> create(cls: String): T? = try {
         @Suppress("UNCHECKED_CAST")
         Class.forName(cls).getDeclaredConstructor().newInstance() as T
+    } catch (e: ClassNotFoundException) {
+        errors[cls] = "not compiled into this build (the native sources failed to build in CI - see the release name and the CI log)"
+        AppLog.add("warning", "native", "Native component $cls is not part of this build", details = e.toString())
+        null
     } catch (e: Throwable) {
-        AppLog.add("warning", "native", "Native component $cls is not available in this build", details = e.toString())
+        errors[cls] = e.toString()
+        AppLog.add("warning", "native", "Native component $cls could not start: ${e.message}", details = e.stackTraceToString().take(1500))
         null
     }
 
-    val js: JsRuntimeApi? by lazy { create<JsRuntimeApi>("com.krisuu24.yomiko.js.QuickJsRuntime") }
-    val mihon: MihonHostApi? by lazy { create<MihonHostApi>("com.krisuu24.yomiko.mihon.MihonHost") }
+    val js: JsRuntimeApi? by lazy { create<JsRuntimeApi>(JS_CLASS) }
+    val mihon: MihonHostApi? by lazy { create<MihonHostApi>(MIHON_CLASS) }
+
+    private const val JS_CLASS = "com.krisuu24.yomiko.js.QuickJsRuntime"
+    private const val MIHON_CLASS = "com.krisuu24.yomiko.mihon.MihonHost"
+
+    /** Why the JS runtime is missing (null when it is there). */
+    fun jsReason(): String? = if (js != null) null else errors[JS_CLASS] ?: "not available"
+
+    fun mihonReason(): String? = if (mihon != null) null else errors[MIHON_CLASS] ?: "not available"
+
+    /** One-paragraph summary for Settings → About. */
+    fun status(): String =
+        "JS / LNReader runtime: " + (jsReason()?.let { "NOT available – $it" } ?: "available") + "\n" +
+            "Mihon extension host: " + (mihonReason()?.let { "NOT available – $it" } ?: "available, extension API up to ${mihon?.maxLib}")
 }
 
 /** Creates the JS runtime on first use, so listing sources never starts QuickJS. */
@@ -42,7 +62,7 @@ class LazyJsEngine(private val sourceId: String, private val code: String) : Sou
 
     private suspend fun eng(): SourceEngine = mutex.withLock {
         inner ?: (Native.js?.create(sourceId, code)
-            ?: throw AppError("JS / LNReader sources are not included in this build. $CHECK_LOGS",
+            ?: throw AppError("JS / LNReader sources are not available in this build: ${Native.jsReason()}. $CHECK_LOGS",
                 "Build was made with -PyomikoNative=false, or the QuickJS component failed to compile.")).also { inner = it }
     }
 

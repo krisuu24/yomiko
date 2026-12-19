@@ -91,7 +91,7 @@ fun ExtensionsPane() {
             // ------------------------------------------------------------ JS / LNReader
             item { SectionTitle("JS & LNReader sources") }
             if (Native.js == null) item {
-                Text("JS / LNReader support is not included in this build (the build was made without the native components).",
+                Text("JS / LNReader support is not available in this build: ${Native.jsReason()}.",
                     color = Color(0xFFFF9F0A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
             }
             items(Store.repos, key = { "jr-" + it.url }) { r ->
@@ -133,7 +133,7 @@ fun ExtensionsPane() {
             // ------------------------------------------------------------ Mihon extensions
             item { SectionTitle("Mihon extensions (native)") }
             if (Native.mihon == null) item {
-                Text("Mihon extension support is not included in this build (the build was made without the native components).",
+                Text("Mihon extension support is not available in this build: ${Native.mihonReason()}.",
                     color = Color(0xFFFF9F0A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.krisuu24.yomiko.AppError
+import com.krisuu24.yomiko.Native
 import com.krisuu24.yomiko.Store
 import com.krisuu24.yomiko.langCanon
 import kotlinx.coroutines.launch
@@ -216,6 +217,8 @@ private fun AboutPane() {
         Text("Krisuu24 – author and maintainer of Yomiko\nSuwayomi – server that runs Mihon extensions\nMihon & Keiyoushi – extension ecosystem the Suwayomi sources come from\nLNReader – plugin format used by the iOS app\nJetpack Compose, OkHttp, Coil, kotlinx.serialization")
         Hint("Yomiko is an independent project and is not affiliated with Mihon, Suwayomi, Keiyoushi, LNReader or any content provider. You are responsible for the sources and content you use with it.")
         Hint("Problems? Open Settings → Logs, tap Share report and send it along with a short description.")
+        Text("This build", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+        Hint(Native.status())
         Hint("This Android edition currently supports Suwayomi sources (Mihon extensions via your server). JS / LNReader sources, novels, the translator and source filters are on the roadmap.")
     }
 }
