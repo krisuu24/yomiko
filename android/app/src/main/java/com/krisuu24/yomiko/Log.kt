@@ -28,6 +28,8 @@ object AppLog {
     @Synchronized
     fun add(level: String, category: String, message: String, source: String? = null,
             operation: String? = null, details: String? = null) {
+        // leaving a screen cancels its coroutines - that is not a failure of the source
+        if (message.contains("left the composition") || details?.contains("CancellationException") == true) return
         val e = LogEntry(level = level, category = category, source = source, operation = operation,
             message = message, details = details)
         entries = (listOf(e) + entries).take(300)
@@ -50,7 +52,7 @@ object AppLog {
         } else sb.append("Suwayomi server: not configured\n")
         sb.append("Library: ${Store.library.size} titles\n")
         sb.append("Installed sources (${Store.installed.size}): ")
-        sb.append(Store.installed.take(80).joinToString(", ") { "${it.id} v${it.version}" }).append("\n")
+        sb.append(Store.installed.take(80).joinToString(", ") { "${it.name} [${it.id}] v${it.version}" }).append("\n")
         sb.append("Generated: ${nowIso()}\n")
         sb.append("\n===== LOG (${list.size} entries, newest first) =====\n")
         for (e in list) {

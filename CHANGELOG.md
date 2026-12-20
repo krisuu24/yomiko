@@ -5,6 +5,8 @@ All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the
 ## Unreleased – “Collections & sharing” update
 ### Sharing
 - Both apps now default to the share page `https://terazbedzie.zapto.org/yomiko/share/` (Settings → Library → Sharing; clear the field to share plain `yomiko://` links). The share page files live in `…/yomiko/share/`; `nginx-yomiko-share.conf` and the docs are updated, README/AltStore links point to `krisuu24/yomiko`.
+### Android – logs
+- Closing a screen while a source is loading is no longer logged as an error (cancellation is passed on instead of being swallowed); JS source calls time out after 90 s with a clear message; the log report lists sources by name (`Name [id] vX`).
 ### Android – build fixes (from the first full CI log)
 - Old copies of moved files (`native/java/eu/kanade/tachiyomi/source|util|network/…`, `native/…/mihon/MihonEngine.kt`) made every class compile twice in both Mihon API modes; Gradle now deletes them automatically (you can also `git rm` them).
 - Fixed: nested class `Request` shadowing OkHttp's in the JS engine, `getClassLoadingLock` (not in the Android SDK), missing `jspecify` and `kotlinx-serialization-json-okio` dependencies, redundant `-Xcontext-parameters`.

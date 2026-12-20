@@ -94,6 +94,8 @@ class JsSourceEngine private constructor(private val sourceId: String) : SourceE
             engine.start(code)
             try {
                 engine.ready.await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 AppLog.add("error", "source", "Could not load the source: ${e.message}", source = sourceId, operation = "load",
                     details = "type: ${if (code.contains("popularNovels")) "LNReader plugin" else "Yomiko plugin"}\n${e.stackTraceToString().take(1500)}")
@@ -208,7 +210,14 @@ class JsSourceEngine private constructor(private val sourceId: String) : SourceE
             } catch (c: kotlinx.coroutines.channels.ClosedSendChannelException) {
                 throw failure ?: c
             }
-            return r.result.await()
+            return kotlinx.coroutines.withTimeout(90_000) { r.result.await() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                AppLog.add("error", "source", "The source did not answer within 90 seconds", source = sourceId, operation = name,
+                    details = "source: $sourceId\nmethod: $name")
+                throw AppError("The source did not answer in time. $CHECK_LOGS")
+            }
+            throw e                                   // the screen was closed - not an error
         } catch (e: Throwable) {
             AppLog.add("error", "source", e.message ?: "plugin error", source = sourceId, operation = name,
                 details = "source: $sourceId\nmethod: $name\nargs: ${args.toString().take(300)}\n${e.stackTraceToString().take(1200)}")
