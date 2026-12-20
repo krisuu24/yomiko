@@ -16,6 +16,20 @@ val nativeEnabled = (findProperty("yomikoNative") as String?) != "false"
 val mihonApi = (findProperty("yomikoMihonApi") as String?) ?: "own"
 val vendored = nativeEnabled && mihonApi == "vendored"
 
+// Files from older layouts (they moved to src/mihonapi-own and src/mihon16). Unzipping a new version over an old checkout leaves
+// the old copies behind, and then every class is compiled twice ("Redeclaration" / "Conflicting overloads"). Remove them first.
+listOf(
+    "src/native/java/eu/kanade/tachiyomi/source",
+    "src/native/java/eu/kanade/tachiyomi/util",
+    "src/native/java/eu/kanade/tachiyomi/network/Requests.kt",
+    "src/native/java/eu/kanade/tachiyomi/network/OkHttpExtensions.kt",
+    "src/native/java/eu/kanade/tachiyomi/network/ProgressListener.kt",
+    "src/native/java/eu/kanade/tachiyomi/network/ProgressResponseBody.kt",
+    "src/native/java/eu/kanade/tachiyomi/network/interceptor/RateLimitInterceptor.kt",
+    "src/native/java/eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptor.kt",
+    "src/native/java/com/krisuu24/yomiko/mihon/MihonEngine.kt",
+).forEach { delete(file(it)) }
+
 android {
     namespace = "com.krisuu24.yomiko"
     compileSdk = 35
@@ -73,10 +87,6 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
-        if (vendored) {
-            // Mihon's sources use context parameters (context receivers must NOT be enabled together with them)
-            freeCompilerArgs.add("-Xcontext-parameters")
-        }
     }
 }
 
@@ -91,6 +101,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.squareup.okhttp3:okhttp:5.1.0")
     implementation("org.jsoup:jsoup:1.18.1")
+    implementation("org.jspecify:jspecify:1.0.0")         // annotations used in newer Jsoup signatures
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("io.coil-kt:coil-compose:2.7.0")
@@ -107,6 +118,7 @@ dependencies {
         // things Mihon's own sources need
         implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.9.0")
         implementation("com.squareup.okhttp3:okhttp-brotli:5.1.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.9.0")   // Json.decodeFromBufferedSource (Mihon's OkHttpExtensions)
         implementation("com.squareup.logcat:logcat:+")
         implementation("androidx.core:core-ktx:1.15.0")
     }

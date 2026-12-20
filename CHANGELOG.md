@@ -5,6 +5,10 @@ All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the
 ## Unreleased – “Collections & sharing” update
 ### Sharing
 - Both apps now default to the share page `https://terazbedzie.zapto.org/yomiko/share/` (Settings → Library → Sharing; clear the field to share plain `yomiko://` links). The share page files live in `…/yomiko/share/`; `nginx-yomiko-share.conf` and the docs are updated, README/AltStore links point to `krisuu24/yomiko`.
+### Android – build fixes (from the first full CI log)
+- Old copies of moved files (`native/java/eu/kanade/tachiyomi/source|util|network/…`, `native/…/mihon/MihonEngine.kt`) made every class compile twice in both Mihon API modes; Gradle now deletes them automatically (you can also `git rm` them).
+- Fixed: nested class `Request` shadowing OkHttp's in the JS engine, `getClassLoadingLock` (not in the Android SDK), missing `jspecify` and `kotlinx-serialization-json-okio` dependencies, redundant `-Xcontext-parameters`.
+- Share page: assets are referenced as `./style.css`, `./app.js`, `./yomiko.png` (works from any folder).
 ### Android – Kotlin 2.4.21
 - Kotlin, Compose compiler and serialization plugins updated to 2.4.21 (libraries such as quickjs-kt are built with Kotlin 2.4, which older compilers can't read; that made hundreds of unrelated `Unresolved reference` errors). Android Gradle Plugin 8.7.3 stays (Kotlin 2.4 needs AGP ≥ 8.5.2); CI now uses Gradle 8.14.4 (Kotlin warns that 8.10.2 is deprecated). Removed `-Xcontext-receivers` (can't be combined with context parameters). Gradle cache disabled in CI for the first build.
 ### Android – fix: native build dependency

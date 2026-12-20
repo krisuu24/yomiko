@@ -69,10 +69,10 @@ private class MemCookieJar : CookieJar {
  * long-lived instance is created in a given library version.
  */
 class JsSourceEngine private constructor(private val sourceId: String) : SourceEngine {
-    private class Request(val code: String, val result: CompletableDeferred<String>)
+    private class EvalRequest(val code: String, val result: CompletableDeferred<String>)
 
     private val dom = JsDom()
-    private val requests = Channel<Request>(Channel.UNLIMITED)
+    private val requests = Channel<EvalRequest>(Channel.UNLIMITED)
     private val ready = CompletableDeferred<Unit>()
     @Volatile private var failure: Throwable? = null
     private val parser = Json { ignoreUnknownKeys = true }
@@ -202,7 +202,7 @@ class JsSourceEngine private constructor(private val sourceId: String) : SourceE
                 }
             }.toString()
             failure?.let { throw it }
-            val r = Request("await __callJson(${JsonPrimitive(name)}, ${JsonPrimitive(argsJson)})", CompletableDeferred())
+            val r = EvalRequest("await __callJson(${JsonPrimitive(name)}, ${JsonPrimitive(argsJson)})", CompletableDeferred())
             try {
                 requests.send(r)
             } catch (c: kotlinx.coroutines.channels.ClosedSendChannelException) {

@@ -12,10 +12,12 @@ class ChildFirstPathClassLoader(
     parent: ClassLoader,
 ) : PathClassLoader(dexPath, librarySearchPath, parent) {
 
+    private val lock = Any()
+
     private fun isHostClass(name: String): Boolean = HOST_PREFIXES.any { name.startsWith(it) }
 
     override fun loadClass(name: String, resolve: Boolean): Class<*> {
-        synchronized(getClassLoadingLock(name)) {
+        synchronized(lock) {
             findLoadedClass(name)?.let { return it }
             if (!isHostClass(name)) {
                 try {
