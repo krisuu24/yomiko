@@ -172,5 +172,6 @@ data class MihonExtension(
     val libVersion: Double,
     val nsfw: Boolean,
     val sources: List<InstalledSource>,
-    val error: String? = null
+    val error: String? = null,
+    val isPrivate: Boolean = false        // loaded from Yomiko's own storage (no system install)
 )

@@ -4,6 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Folder (inside Yomiko's private files) with extension APKs that are loaded without being installed in Android. */
+const val PRIVATE_EXT_DIR = "mihon-ext"
+
 /** Runs JavaScript sources (LNReader plugins and Yomiko plugins). Implemented in src/native (QuickJS). */
 interface JsRuntimeApi {
     suspend fun create(sourceId: String, code: String): SourceEngine

@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -137,8 +138,19 @@ fun ExtensionsPane() {
                     color = Color(0xFFFF9F0A), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
-                Text("Mihon extensions are separate apps (APK) made by third parties; they run inside Yomiko with its permissions. Install only from repositories you trust.",
+                Text("Mihon extensions are made by third parties; they run inside Yomiko with its permissions. Install only from repositories you trust.",
                     fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Install without the Android installer")
+                        Text(if (Store.mihonPrivateInstall) "Extensions are kept inside Yomiko and load instantly – no popup per extension."
+                             else "Each extension is installed with the normal Android installer (one popup each).",
+                            fontSize = 12.sp, color = Color.Gray)
+                    }
+                    Switch(checked = Store.mihonPrivateInstall, onCheckedChange = { Store.updateMihonPrivateInstall(it) })
+                }
             }
             if ((Native.mihon?.maxLib ?: 1.5) < 1.6) item {
                 Text("This build loads extensions built for API 1.4–1.5. Extensions marked “API 1.6” (KeiSource, the newest Keiyoushi format) are listed but can't be installed from here.",
@@ -152,7 +164,7 @@ fun ExtensionsPane() {
                             Text(e.name.removePrefix("Tachiyomi: "))
                             Text("v${e.versionName} · ${e.sources.size} source${if (e.sources.size == 1) "" else "s"}", fontSize = 12.sp, color = Color.Gray)
                         }
-                        TextButton(onClick = { ApkInstaller.uninstall(ctx, e.pkg) }) { Text("Uninstall", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { Store.uninstallMihonExtension(ctx, e) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                     }
                     e.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                 }
@@ -272,7 +284,7 @@ private fun MihonRow(e: MihonIndexEntry, repo: Repo, busy: MutableList<String>, 
         else Button(onClick = {
             scope.launch {
                 busy.add(e.pkg)
-                try { ApkInstaller.install(ctx, Store.downloadApk(repo.url, e)) } catch (ex: Exception) { Store.message = ex.message }
+                try { Store.installMihonExtension(ctx, repo.url, e) } catch (ex: Exception) { Store.message = ex.message }
                 busy.remove(e.pkg)
             }
         }) { Text(if (inst != null) "Update" else "Install") }

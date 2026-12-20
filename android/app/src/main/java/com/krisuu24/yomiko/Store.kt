@@ -59,6 +59,7 @@ object Store {
     var novelFontSize by mutableIntStateOf(18); private set
     var update by mutableStateOf<UpdateInfo?>(null); private set
     var autoUpdateCheck by mutableStateOf(true); private set
+    var mihonPrivateInstall by mutableStateOf(true); private set
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     // ---- non-observable (read on demand) ----
@@ -108,6 +109,7 @@ object Store {
         shareBase = p.getString("shareBase", DEFAULT_SHARE_BASE) ?: DEFAULT_SHARE_BASE
         novelFontSize = p.getInt("novelFontSize", 18)
         autoUpdateCheck = p.getBoolean("autoUpdateCheck", true)
+        mihonPrivateInstall = p.getBoolean("mihonPrivateInstall", true)
         val url = p.getString("sw_url", null)
         if (url != null) suwayomi = SuwayomiConfig(url, p.getString("sw_user", "") ?: "")
     }
@@ -121,6 +123,44 @@ object Store {
 
     fun updateReaderMode(m: String) { readerMode = m; prefs().edit().putString("readerMode", m).apply() }
     fun updateReaderRtl(b: Boolean) { readerRtl = b; prefs().edit().putBoolean("readerRtl", b).apply() }
+    fun updateMihonPrivateInstall(on: Boolean) { mihonPrivateInstall = on; prefs().edit().putBoolean("mihonPrivateInstall", on).apply() }
+
+    private fun privateExtFile(pkg: String) = File(File(ctx.filesDir, PRIVATE_EXT_DIR).apply { mkdirs() }, safeId(pkg) + ".apk")
+
+    /**
+     * Installs a Mihon extension. Default: the APK is kept in Yomiko's private storage and loaded from there - no Android installer,
+     * no confirmation popup, nothing to approve per extension. With the switch off the system installer is used (one popup each).
+     */
+    suspend fun installMihonExtension(context: Context, repoUrl: String, e: MihonIndexEntry) {
+        val downloaded = downloadApk(repoUrl, e)
+        if (!mihonPrivateInstall) {
+            ApkInstaller.install(context, downloaded)
+            return
+        }
+        withContext(Dispatchers.IO) {
+            val dest = privateExtFile(e.pkg)
+            dest.delete()
+            downloaded.copyTo(dest, overwrite = true)
+            dest.setReadOnly()                 // Android 14+ refuses to load writable dex files
+            downloaded.delete()
+        }
+        refreshMihon(context)
+        val ext = mihonExtensions.firstOrNull { it.pkg == e.pkg }
+        message = when {
+            ext == null -> "Downloaded, but Yomiko could not read the extension. $CHECK_LOGS"
+            ext.error != null -> "Installed, but it can't be loaded: ${ext.error}"
+            else -> "${ext.name.removePrefix("Tachiyomi: ")} installed (${ext.sources.size} source${if (ext.sources.size == 1) "" else "s"})."
+        }
+    }
+
+    fun uninstallMihonExtension(context: Context, ext: MihonExtension) {
+        if (ext.isPrivate) {
+            privateExtFile(ext.pkg).apply { setWritable(true); delete() }
+            refreshMihon(context)
+            message = "${ext.name.removePrefix("Tachiyomi: ")} removed."
+        } else ApkInstaller.uninstall(context, ext.pkg)
+    }
+
     fun updateAutoCheck(on: Boolean) { autoUpdateCheck = on; prefs().edit().putBoolean("autoUpdateCheck", on).apply() }
 
     fun dismissUpdate(skip: Boolean) {

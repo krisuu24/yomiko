@@ -20,7 +20,9 @@ import eu.kanade.tachiyomi.source.SourceFactory
 import kotlinx.serialization.json.Json
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.addSingleton
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import com.krisuu24.yomiko.PRIVATE_EXT_DIR
 
 /** Finds Mihon / Tachiyomi extension APKs installed on the phone and loads their sources. Found by reflection. */
 class MihonHost : MihonHostApi {
@@ -53,33 +55,55 @@ class MihonHost : MihonHostApi {
         if (Build.VERSION.SDK_INT >= 33) pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
         else pm.getInstalledPackages(flags)
 
+    @Suppress("DEPRECATION")
+    private fun archiveInfo(pm: PackageManager, path: String, flags: Int): PackageInfo? =
+        if (Build.VERSION.SDK_INT >= 33) pm.getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        else pm.getPackageArchiveInfo(path, flags)
+
+    private fun isExtension(p: PackageInfo) = p.reqFeatures?.any { it.name == FEATURE } == true
+
     override fun refresh(ctx: Context): List<MihonExtension> {
         initInjekt(ctx)
         val pm = ctx.packageManager
-        val pkgs = installedPackages(pm, PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA)
+        val flags = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA
+
+        // extensions installed in Android + extensions kept in Yomiko's private folder (no system install needed)
+        val candidates = ArrayList<Pair<PackageInfo, Boolean>>()
+        for (p in installedPackages(pm, flags)) if (isExtension(p)) candidates.add(p to false)
+        File(ctx.filesDir, PRIVATE_EXT_DIR).listFiles { f -> f.name.endsWith(".apk") }?.forEach { f ->
+            f.setReadOnly()                                   // Android 14+: dex files must not be writable
+            val p = archiveInfo(pm, f.absolutePath, flags)
+            if (p == null) {
+                AppLog.add("warning", "mihon", "Can't read the extension file ${f.name}", operation = "load")
+                return@forEach
+            }
+            p.applicationInfo?.let { it.sourceDir = f.absolutePath; it.publicSourceDir = f.absolutePath }
+            if (isExtension(p)) candidates.add(p to true)
+        }
+        // the same package twice: keep the newer version (private wins a tie)
+        val best = candidates.groupBy { it.first.packageName }.values.map { g ->
+            g.maxWithOrNull(compareBy<Pair<PackageInfo, Boolean>>({ PackageInfoCompat.getLongVersionCode(it.first) }, { it.second }))!!
+        }
+
         val result = ArrayList<MihonExtension>()
         val found = HashMap<String, MihonEngine>()
-        for (p in pkgs) {
-            val isExtension = p.reqFeatures?.any { it.name == FEATURE } == true
-            if (!isExtension) continue
-            result.add(load(ctx, p, found))
-        }
+        for ((p, isPrivate) in best) result.add(load(ctx, p, found, isPrivate))
         engines.clear()
         engines.putAll(found)
         return result
     }
 
-    private fun load(ctx: Context, p: PackageInfo, out: MutableMap<String, MihonEngine>): MihonExtension {
+    private fun load(ctx: Context, p: PackageInfo, out: MutableMap<String, MihonEngine>, isPrivate: Boolean): MihonExtension {
         val pm = ctx.packageManager
         val app = p.applicationInfo
         val versionName = p.versionName ?: ""
         val versionCode = PackageInfoCompat.getLongVersionCode(p)
         val lib = versionName.substringBeforeLast('.').toDoubleOrNull() ?: 0.0
-        val label = if (app != null) pm.getApplicationLabel(app).toString() else p.packageName
+        val label = if (app != null) (try { if (isPrivate) app.loadLabel(pm).toString() else pm.getApplicationLabel(app).toString() } catch (e: Exception) { p.packageName }) else p.packageName
         val nsfw = app?.metaData?.getInt("tachiyomi.extension.nsfw", 0) == 1
         fun fail(msg: String): MihonExtension {
             AppLog.add("warning", "mihon", msg, source = p.packageName, operation = "load")
-            return MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, emptyList(), msg)
+            return MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, emptyList(), msg, isPrivate)
         }
         if (app == null) return fail("Extension has no application info")
         if (lib < MihonConfig.LIB_MIN || lib > MihonConfig.LIB_MAX) return fail("Unsupported extension API version $versionName (this build supports ${MihonConfig.API_NAME})")
@@ -102,11 +126,11 @@ class MihonHost : MihonHostApi {
                 out[id] = MihonEngine(s)
                 installed.add(InstalledSource(id, s.name, s.lang, versionName, SourceType.MANGA, null, null, "Mihon extensions"))
             }
-            MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, installed)
+            MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, installed, null, isPrivate)
         } catch (e: Throwable) {
             AppLog.add("error", "mihon", "Could not load ${p.packageName}: ${e.message}", source = p.packageName, operation = "load",
                 details = e.stackTraceToString().take(1500))
-            MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, emptyList(), e.message ?: e.toString())
+            MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, emptyList(), e.message ?: e.toString(), isPrivate)
         }
     }
 

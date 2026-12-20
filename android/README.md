@@ -75,9 +75,12 @@ Re-opening a finished chapter starts from the top. Same behaviour in the iOS app
 **JS & LNReader sources.** Add a repository address (a JSON index like LNReader's `plugins.min.json`) or tap *Add LNReader repository*.
 Pick sources by language, *Install*. Novels open in the built-in text reader (*Settings → Reader* for text size).
 
-**Mihon extensions (native).** Add an extension repository (button for *Keiyoushi*), tap *Install* – Yomiko downloads the APK and Android
-asks you to confirm the installation (first time: allow “install unknown apps” for Yomiko). Yomiko then loads the installed extension
-and its sources appear in *Browse*. *Uninstall* removes the APK again.
+**Mihon extensions (native).** Add an extension repository (button for *Keiyoushi*), tap *Install*. By default Yomiko downloads the APK into its own
+private folder and loads it from there – **no Android installer and no confirmation popup**, so installing many extensions is just taps. The sources
+appear in *Browse* right away; *Remove* deletes the file. The switch *Install without the Android installer* (top of the Mihon section) turns this off:
+then each extension goes through the normal Android installer (one popup each, first time you must also allow “install unknown apps” for Yomiko).
+Private extensions can't use resources stored in their APK (rare); if one doesn't work that way, install it with the system installer instead.
+Extensions already installed in Android (e.g. for Mihon) are still found and used.
 
 **Keiyoushi and `index.pb`.** Keiyoushi's real catalog is `index.pb` (gzip-compressed Protocol Buffers; their `index.min.json` is only a stub now).
 *Add Keiyoushi repository* uses `https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb`. Yomiko reads `index.pb`, the new
