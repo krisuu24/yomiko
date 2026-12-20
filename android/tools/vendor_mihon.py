@@ -25,6 +25,10 @@ PROVIDED = {
     "eu.kanade.tachiyomi.network.AndroidCookieJar",
     "eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor",
     "eu.kanade.tachiyomi.AppInfo",
+    "eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor",
+    "eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor",
+    "eu.kanade.tachiyomi.network.interceptor.RateLimitInterceptor",
+    "eu.kanade.tachiyomi.network.interceptor.SpecificHostRateLimitInterceptor",
 }
 # Parts of the Mihon repository that are never needed by the extension API.
 SKIP_DIRS = ("/.git/", "/build/", "/test/", "/androidTest/", "/iosMain/", "/jvmMain/", "/desktopMain/",

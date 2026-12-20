@@ -28,6 +28,8 @@ listOf(
     "src/native/java/eu/kanade/tachiyomi/network/interceptor/RateLimitInterceptor.kt",
     "src/native/java/eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptor.kt",
     "src/native/java/com/krisuu24/yomiko/mihon/MihonEngine.kt",
+    "src/mihonapi-own/java/eu/kanade/tachiyomi/network/interceptor/RateLimitInterceptor.kt",
+    "src/mihonapi-own/java/eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptor.kt",
 ).forEach { delete(file(it)) }
 
 android {
