@@ -64,6 +64,13 @@ Yomiko checks GitHub for a newer `android-v…` release on start (at most every 
 (Android asks you to confirm; the APK must be signed with the same key – see *Signing key*), *Release page*, *Skip this version* or *Later*.
 Settings → About has *Check for updates* and a switch to turn the automatic check off. The check only contacts `api.github.com`.
 
+## Cloudflare and other site checks
+
+When a source fails with “Cloudflare protection detected”, HTTP 403 or 503, the error shows **Open the site to pass the check**. It opens the site in an
+in-app browser; once the real page is visible tap **Done**. Yomiko saves the cookies and the browser's User-Agent for that site (clearance cookies only work
+with the same User-Agent) and uses them for LNReader / JS sources and Mihon extensions; go back and the source reloads. Sessions expire like any cookie –
+repeat the step if the error returns. *Settings → About → Web sessions* clears them. Sites that need a login or a captcha you can't solve may still fail.
+
 ## Novels: reading position
 
 The text reader remembers where you stopped (paragraph + scroll offset). A chapter counts as read only when you reach its end; *Continue reading*

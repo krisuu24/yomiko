@@ -10,13 +10,14 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
+import eu.kanade.tachiyomi.network.interceptor.WebSessionInterceptor
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /** HTTP client handed to extensions (Cloudflare challenges are not solved by this host). */
-@Suppress("UNUSED_PARAMETER")
 class NetworkHelper(context: Context) {
 
     val cookieJar = AndroidCookieJar()
@@ -28,6 +29,8 @@ class NetworkHelper(context: Context) {
         .callTimeout(2, TimeUnit.MINUTES)
         .addInterceptor(UncaughtExceptionInterceptor())
         .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
+        .addInterceptor(WebSessionInterceptor())
+        .addInterceptor(CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider))
         .build()
 
     @Deprecated("The regular client handles Cloudflare by default")

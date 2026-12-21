@@ -124,7 +124,8 @@ class MihonHost : MihonHostApi {
                 if (s !is CatalogueSource) continue
                 val id = "mihon:${s.id}"
                 out[id] = MihonEngine(s)
-                installed.add(InstalledSource(id, s.name, s.lang, versionName, SourceType.MANGA, null, null, "Mihon extensions"))
+                val site = try { s.javaClass.methods.firstOrNull { it.name == "getBaseUrl" && it.parameterTypes.isEmpty() }?.invoke(s) as? String } catch (e: Exception) { null }
+                installed.add(InstalledSource(id, s.name, s.lang, versionName, SourceType.MANGA, null, site, "Mihon extensions"))
             }
             MihonExtension(p.packageName, label, versionName, versionCode, lib, nsfw, installed, null, isPrivate)
         } catch (e: Throwable) {

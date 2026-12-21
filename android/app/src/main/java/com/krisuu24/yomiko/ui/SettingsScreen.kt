@@ -219,6 +219,9 @@ private fun AboutPane() {
         Hint("Problems? Open Settings → Logs, tap Share report and send it along with a short description.")
         Text("This build", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
         Hint(Native.status())
+        Text("Web sessions (Cloudflare / site checks)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+        Hint("${Store.webSessionCount} saved. They come from the page you open with “Open the site to pass the check” under a source error.")
+        OutlinedButton(onClick = { Store.clearWebSessions(); Store.message = "Web sessions cleared." }) { Text("Clear web sessions") }
         Hint("This Android edition currently supports Suwayomi sources (Mihon extensions via your server). JS / LNReader sources, novels, the translator and source filters are on the roadmap.")
     }
 }

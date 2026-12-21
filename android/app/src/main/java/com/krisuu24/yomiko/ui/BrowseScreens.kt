@@ -166,7 +166,10 @@ fun SourceScreen(src: InstalledSource) {
             navigationIcon = { IconButton(onClick = nav.pop) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") } }
         )
         SearchField(query, { query = it }, "Search ${src.name}", onSearch = { submitted = query.trim() })
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+            WebHint(src.id, it)
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(110.dp), state = gridState, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(12.dp),

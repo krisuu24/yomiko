@@ -181,7 +181,14 @@ fun DetailScreen(entry: Entry, type: SourceType) {
                 Text("Chapters (${chapters.size})" + if (loading) " · loading…" else "", style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-            error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) } }
+            error?.let { e ->
+                item {
+                    Column {
+                        Text(e, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
+                        WebHint(entry.sourceId, e)
+                    }
+                }
+            }
             items(chapters.indices.reversed().toList(), key = { chapters[it].url }) { i ->
                 val ch = chapters[i]
                 val isRead = ch.url in read

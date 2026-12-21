@@ -95,6 +95,7 @@ object Store {
         installed = load<List<InstalledSource>>("installed.json") ?: emptyList()
         repos = load<List<Repo>>("repos.json") ?: emptyList()
         mihonRepos = load<List<Repo>>("mihon_repos.json") ?: emptyList()
+        load<Map<String, WebSession>>("web_sessions.json")?.let { webSessions.putAll(it) }
         collections = load<List<LibraryCollection>>("collections.json") ?: emptyList()
         readerOverrides = load<Map<String, String>>("reader_overrides.json") ?: emptyMap()
         favoriteSources = (load<List<String>>("favorites.json") ?: emptyList()).toSet()
@@ -159,6 +160,36 @@ object Store {
             refreshMihon(context)
             message = "${ext.name.removePrefix("Tachiyomi: ")} removed."
         } else ApkInstaller.uninstall(context, ext.pkg)
+    }
+
+    // ------------------------------------------------------------------ web sessions (Cloudflare etc.)
+
+    private val webSessions = java.util.concurrent.ConcurrentHashMap<String, WebSession>()
+
+    val webSessionCount: Int get() = webSessions.size
+
+    fun webSessionFor(host: String): WebSession? {
+        webSessions[host]?.let { return it }
+        return webSessions.entries.firstOrNull { (k, _) -> host.endsWith(".$k") || k.endsWith(".$host") }?.value
+    }
+
+    fun saveWebSession(host: String, cookie: String, ua: String) {
+        webSessions[host] = WebSession(cookie, ua, System.currentTimeMillis())
+        saveAsync("web_sessions.json", webSessions.toMap())
+    }
+
+    fun clearWebSessions() {
+        webSessions.clear()
+        saveAsync("web_sessions.json", emptyMap<String, WebSession>())
+    }
+
+    /** The cookies of the saved session for this URL, as OkHttp cookies (they win over cookies the app got itself). */
+    fun webCookiesFor(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
+        val s = webSessionFor(url.host) ?: return emptyList()
+        return s.cookie.split(";").mapNotNull { p ->
+            val t = p.trim()
+            if (!t.contains("=")) null else okhttp3.Cookie.parse(url, t)
+        }
     }
 
     fun updateAutoCheck(on: Boolean) { autoUpdateCheck = on; prefs().edit().putBoolean("autoUpdateCheck", on).apply() }

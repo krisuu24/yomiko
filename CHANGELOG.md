@@ -5,6 +5,10 @@ All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the
 ## Unreleased – “Collections & sharing” update
 ### Sharing
 - Both apps now default to the share page `https://terazbedzie.zapto.org/yomiko/share/` (Settings → Library → Sharing; clear the field to share plain `yomiko://` links). The share page files live in `…/yomiko/share/`; `nginx-yomiko-share.conf` and the docs are updated, README/AltStore links point to `krisuu24/yomiko`.
+### Android – KeiSource: “CloudflareInterceptor must be present in default client”
+- The default HTTP client now contains `CloudflareInterceptor` (KeiSource checks for it by class). It turns a Cloudflare challenge response (403/503 from Cloudflare) into a clear error, which offers *Open the site to pass the check*.
+### Android – Cloudflare / site checks
+- New in-app browser: under a source error that looks like a Cloudflare / 403 / 503 check there is *Open the site to pass the check*. Pass the check, tap *Done* – Yomiko keeps the site's cookies and the browser's User-Agent and uses them for LNReader / JS sources and for Mihon extensions. Settings → About shows the saved sessions and can clear them.
 ### Android – Mihon extensions without the install popup
 - New default: extension APKs are stored in Yomiko's private folder and loaded from there (same idea as Mihon's private extensions) – no Android installer popup per extension. Switch in Extensions to go back to the system installer. Extensions installed in Android are still loaded; if the same package exists twice, the newer one is used.
 ### Android – extension host

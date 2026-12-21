@@ -23,8 +23,11 @@ class AndroidCookieJar : CookieJar {
         store[url.host] = old + cookies
     }
 
-    override fun loadForRequest(url: HttpUrl): List<Cookie> =
-        store[url.host].orEmpty().filter { it.matches(url) }
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val own = store[url.host].orEmpty().filter { it.matches(url) }
+        val session = com.krisuu24.yomiko.Store.webCookiesFor(url)       // cookies saved from the in-app browser win
+        return session + own.filter { c -> session.none { it.name == c.name } }
+    }
 
     fun get(url: HttpUrl): List<Cookie> = loadForRequest(url)
 

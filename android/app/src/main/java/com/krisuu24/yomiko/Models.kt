@@ -131,6 +131,10 @@ interface SourceEngine {
     suspend fun content(url: String): String = throw AppError("This source has no text content.")
 }
 
+/** What the in-app browser learned while the user passed a site's check (Cloudflare etc.): its cookies and the exact User-Agent. */
+@Serializable
+data class WebSession(val cookie: String, val ua: String, val time: Long = 0)
+
 /** Entry of a Yomiko / LNReader repository index (same shape as LNReader's plugins.min.json). */
 @Serializable
 data class RemoteSource(

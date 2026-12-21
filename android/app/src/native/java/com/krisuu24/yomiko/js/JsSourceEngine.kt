@@ -58,7 +58,11 @@ private class MemCookieJar : CookieJar {
         val old = jar[url.host].orEmpty().filter { c -> cookies.none { it.name == c.name } }
         jar[url.host] = old + cookies
     }
-    override fun loadForRequest(url: HttpUrl): List<Cookie> = jar[url.host].orEmpty().filter { it.matches(url) }
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val own = jar[url.host].orEmpty().filter { it.matches(url) }
+        val session = Store.webCookiesFor(url)                 // cookies saved from the in-app browser win
+        return session + own.filter { c -> session.none { it.name == c.name } }
+    }
 }
 
 /**
@@ -87,6 +91,13 @@ class JsSourceEngine private constructor(private val sourceId: String) : SourceE
             .connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
             .build()
 
+        /** User-Agent of a saved in-app-browser session for this URL (clearance cookies only work with the same one). */
+        private fun sessionUa(url: String): String? = try {
+            java.net.URI(url).host?.let { Store.webSessionFor(it)?.ua }
+        } catch (e: Exception) {
+            null
+        }
+
         private fun asset(name: String) = Store.appContext().assets.open(name).bufferedReader().use { it.readText() }
 
         suspend fun create(sourceId: String, code: String): JsSourceEngine {
@@ -107,6 +118,7 @@ class JsSourceEngine private constructor(private val sourceId: String) : SourceE
         private suspend fun fetchText(url: String, headersJson: String): String = withContext(Dispatchers.IO) {
             val rb = Request.Builder().url(url).header("User-Agent", UA)
             Json.parseToJsonElement(headersJson).jsonObject.forEach { (k, v) -> rb.header(k, v.jsonPrimitive.content) }
+            sessionUa(url)?.let { rb.header("User-Agent", it) }
             client.newCall(rb.build()).execute().use { r ->
                 val text = r.body.string()
                 if (r.code >= 400) throw Exception("HTTP ${r.code}")
@@ -126,6 +138,7 @@ class JsSourceEngine private constructor(private val sourceId: String) : SourceE
                 if (k.equals("content-type", ignoreCase = true)) contentType = value
                 rb.header(k, value)
             }
+            sessionUa(url)?.let { rb.header("User-Agent", it) }
             if (method == "GET" || method == "HEAD") rb.method(method, null)
             else rb.method(method, (body ?: "").toRequestBody((contentType ?: "application/x-www-form-urlencoded").toMediaTypeOrNull()))
             client.newCall(rb.build()).execute().use { r ->

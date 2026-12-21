@@ -43,12 +43,14 @@ import com.krisuu24.yomiko.ui.SearchScreen
 import com.krisuu24.yomiko.ui.SettingsScreen
 import com.krisuu24.yomiko.ui.SourceScreen
 import com.krisuu24.yomiko.ui.UpdateDialog
+import com.krisuu24.yomiko.ui.WebViewScreen
 import com.krisuu24.yomiko.ui.YomikoTheme
 
 sealed class Screen {
     data class Detail(val entry: Entry, val type: SourceType) : Screen()
     data class Source(val src: InstalledSource) : Screen()
     data class Reader(val entry: Entry, val type: SourceType, val chapters: List<Chapter>, val index: Int) : Screen()
+    data class Web(val url: String, val title: String) : Screen()
 }
 
 class Nav(val push: (Screen) -> Unit, val pop: () -> Unit)
@@ -127,6 +129,7 @@ fun Root() {
                         is Screen.Detail -> DetailScreen(top.entry, top.type)
                         is Screen.Source -> SourceScreen(top.src)
                         is Screen.Reader -> ReaderScreen(top.entry, top.type, top.chapters, top.index)
+                        is Screen.Web -> WebViewScreen(top.url, top.title)
                     }
                 }
             }
