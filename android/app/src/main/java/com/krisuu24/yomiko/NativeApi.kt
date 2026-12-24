@@ -58,6 +58,39 @@ object Native {
             "Mihon extension host: " + (mihonReason()?.let { "NOT available – $it" } ?: "available, extension API up to ${mihon?.maxLib}")
 }
 
+/**
+ * Runs a call into an extension. Normal exceptions are logged with their stack trace and passed on; Errors such as
+ * NoSuchMethodError / NoClassDefFoundError (an extension built for another API than the host provides) are turned into a
+ * readable AppError instead of crashing the whole app. Cancellation passes through untouched.
+ */
+suspend fun <T> guardNative(sourceId: String, op: String, block: suspend () -> T): T = try {
+    block()
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: AppError) {
+    throw e
+} catch (e: Exception) {
+    AppLog.add("error", "mihon", "${e.javaClass.simpleName}: ${e.message}", source = sourceId, operation = op,
+        details = e.stackTraceToString().take(3000))
+    throw e
+} catch (e: Throwable) {
+    AppLog.add("error", "mihon", "${e.javaClass.simpleName}: ${e.message}", source = sourceId, operation = op,
+        details = "The extension called something this host doesn't provide.\n" + e.stackTraceToString().take(3000))
+    throw AppError("This extension isn't compatible with Yomiko's host yet (${e.javaClass.simpleName}: ${shortMessage(e.message ?: "")}). $CHECK_LOGS",
+        e.stackTraceToString().take(800))
+}
+
+/** Wraps an engine so that every call goes through [guardNative]. */
+class GuardedEngine(private val id: String, private val inner: SourceEngine) : SourceEngine {
+    override val headers: Map<String, String> get() = inner.headers
+    override suspend fun popular(page: Int) = guardNative(id, "popular") { inner.popular(page) }
+    override suspend fun search(query: String, page: Int) = guardNative(id, "search") { inner.search(query, page) }
+    override suspend fun details(url: String) = guardNative(id, "details") { inner.details(url) }
+    override suspend fun chapters(url: String) = guardNative(id, "chapters") { inner.chapters(url) }
+    override suspend fun pages(url: String) = guardNative(id, "pages") { inner.pages(url) }
+    override suspend fun content(url: String) = guardNative(id, "content") { inner.content(url) }
+}
+
 /** Creates the JS runtime on first use, so listing sources never starts QuickJS. */
 class LazyJsEngine(private val sourceId: String, private val code: String) : SourceEngine {
     private var inner: SourceEngine? = null

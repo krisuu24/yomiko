@@ -5,6 +5,9 @@ All notable changes to Yomiko. CI builds are numbered `1.0.N` automatically; the
 ## Unreleased – “Collections & sharing” update
 ### Sharing
 - Both apps now default to the share page `https://terazbedzie.zapto.org/yomiko/share/` (Settings → Library → Sharing; clear the field to share plain `yomiko://` links). The share page files live in `…/yomiko/share/`; `nginx-yomiko-share.conf` and the docs are updated, README/AltStore links point to `krisuu24/yomiko`.
+### Android – crashes
+- Calls into Mihon extensions are guarded: `NoSuchMethodError` / `NoClassDefFoundError` (an extension using something the host doesn't provide) become a readable error in the app instead of crashing it, and every exception from an extension is logged with its stack trace.
+- Uncaught crashes are written to a file and added to Settings → Logs (category `crash`) the next time Yomiko starts.
 ### Android – KeiSource: “CloudflareInterceptor must be present in default client”
 - The default HTTP client now contains `CloudflareInterceptor` (KeiSource checks for it by class). It turns a Cloudflare challenge response (403/503 from Cloudflare) into a clear error, which offers *Open the site to pass the check*.
 ### Android – Cloudflare / site checks

@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import com.krisuu24.yomiko.AppLog
+import com.krisuu24.yomiko.GuardedEngine
+import com.krisuu24.yomiko.guardNative
 import com.krisuu24.yomiko.InstalledSource
 import com.krisuu24.yomiko.MihonExtension
 import com.krisuu24.yomiko.MihonHostApi
@@ -135,11 +137,12 @@ class MihonHost : MihonHostApi {
         }
     }
 
-    override fun engine(sourceId: String): SourceEngine? = engines[sourceId]
+    override fun engine(sourceId: String): SourceEngine? = engines[sourceId]?.let { GuardedEngine(sourceId, it) }
 
     override suspend fun fetchImage(url: String): ByteArray? {
         val sid = url.removePrefix("mihon://").substringBefore('/')
-        return engines["mihon:$sid"]?.fetchImage(url)
+        val id = "mihon:$sid"
+        return guardNative(id, "image") { engines[id]?.fetchImage(url) }
     }
 
     companion object {
